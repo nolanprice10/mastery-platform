@@ -43,6 +43,9 @@ table{width:100%;border-collapse:collapse;font-size:14px} td,th{padding:4px;bord
 .pc.w{color:#fff;text-shadow:0 0 1px #000,0 0 1px #000,0 0 2px #000}
 .pc.b{color:#151515}
 #msg{min-height:1.5em;text-align:center}
+.lesson{display:block;width:100%;text-align:left;margin:6px 0}
+.tip{background:#1f2633;border-left:3px solid var(--ac);padding:8px 10px;border-radius:8px;margin:8px 0}
+ul{margin:0;padding-left:20px} li{margin:4px 0}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
 </style>
 </head>
@@ -50,11 +53,13 @@ table{width:100%;border-collapse:collapse;font-size:14px} td,th{padding:4px;bord
 <main>
   <nav>
     <button data-tab="home" class="on">Home</button>
+    <button data-tab="learn">Learn</button>
     <button data-tab="zm">Zetamac</button>
     <button data-tab="ch">Chess</button>
     <button data-tab="set">Settings</button>
   </nav>
   <section id="home"></section>
+  <section id="learn" hidden></section>
   <section id="zm" hidden></section>
   <section id="ch" hidden></section>
   <section id="set" hidden></section>
@@ -65,12 +70,14 @@ import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.0.0/+esm';
 
 // ---------- state & persistence ----------
 const today = () => new Date().toLocaleDateString('en-CA');
-const fresh = () => ({ v: 1, updated: 0, days: {},
+const fresh = () => ({ v: 1, updated: 0, days: {}, learn: {},
   zm: { runs: [], cat: {}, hits: [], tier: 0, walked: {}, mustSprint: false, sprints: {} },
-  ch: { rating: null, hist: [], hits: [], drills: [], analyzed: [], diag: null, pz: null, place: null, tree: 0 } });
+  ch: { rating: null, hist: [], hits: [], drills: [], analyzed: [], diag: null, pz: null, place: null, tree: 0, themes: {}, halts: {} } });
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-let S = Object.assign(fresh(), store.get('amp_state') || {});
+// merge one level deep so saves from older versions pick up new fields
+const load = d => { const f = fresh(), s = Object.assign(f, d || {}); s.zm = Object.assign(fresh().zm, d?.zm); s.ch = Object.assign(fresh().ch, d?.ch); return s; };
+let S = load(store.get('amp_state'));
 let CFG = store.get('amp_cfg') || { chess: '', syncKey: '', sbUrl: '', sbKey: '' };
 let pushT;
 function save(activity = true) {
@@ -85,7 +92,7 @@ async function pull() {
   try {
     const r = await fetch(`${CFG.sbUrl}/rest/v1/progress?select=data&sync_key=eq.${encodeURIComponent(CFG.syncKey)}`, { headers: sbH() });
     const [row] = await r.json();
-    if (row && row.data.updated > S.updated) { S = Object.assign(fresh(), row.data); store.set('amp_state', S); render(); }
+    if (row && row.data.updated > S.updated) { S = load(row.data); store.set('amp_state', S); render(); }
   } catch (e) { console.warn('pull failed', e); }
 }
 async function push() {
@@ -118,14 +125,14 @@ function cat(op, a, b) {
   if (op === 2) return b < 10 ? '× 1d×1d' : a <= 5 ? '× 2-5 × 2d' : a <= 9 ? '× 6-9 × 2d' : '× 10-12 × 2d';
   return a <= 5 ? '÷ by 2-5' : a <= 9 ? '÷ by 6-9' : '÷ by 10-12';
 }
-function gen() {
-  const op = R(0, 3);
-  if (op === 0) { const a = R(2, 100), b = R(2, 100); return { s: `${a} + ${b}`, ans: a + b, cat: cat(0, a, b) }; }
-  if (op === 1) { const a = R(2, 100), b = R(2, 100); return { s: `${a + b} − ${b}`, ans: a, cat: cat(1, a, b) }; }
-  const a = R(2, 12), b = R(2, 100);
+// op 0: a+b · op 1: (a+b)−b · op 2: a×b (a is the 2–12 factor) · op 3: (a·b)÷a
+function mk(op, a, b) {
+  if (op === 0) return { s: `${a} + ${b}`, ans: a + b, cat: cat(0, a, b) };
+  if (op === 1) return { s: `${a + b} − ${b}`, ans: a, cat: cat(1, a, b) };
   if (op === 2) return { s: Math.random() < .5 ? `${a} × ${b}` : `${b} × ${a}`, ans: a * b, cat: cat(2, a, b) };
   return { s: `${a * b} ÷ ${a}`, ans: b, cat: cat(3, a, b) };
 }
+function gen() { const op = R(0, 3); return op < 2 ? mk(op, R(2, 100), R(2, 100)) : mk(op, R(2, 12), R(2, 100)); }
 const genWhere = pred => { for (let i = 0; i < 2000; i++) { const p = gen(); if (pred(p.cat)) return p; } return gen(); };
 function slowCats() {
   const c = Object.entries(S.zm.cat).filter(([, t]) => t.n >= 3).sort((x, y) => y[1].ema - x[1].ema);
@@ -149,14 +156,14 @@ const LESSONS = [
 ];
 
 function zRun({ title, secs, next, count = 0, maxErr = Infinity, onEnd }) {
-  const tok = ++run; let score = 0, errs = 0, p, t0, typo, left = secs;
+  const tok = ++run, start = performance.now(); let score = 0, errs = 0, p, t0, typo, left = secs;
   $('#zm').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(title)}</b>
     <span class="big" id="zt">${secs}s</span><span class="big" id="zs">0${count ? '/' + count : ''}</span></div>
     <div class="prob" id="zp"></div><input class="zin" id="zi" inputmode="numeric" autocomplete="off" aria-label="answer">
     <p class="mut" id="ze"></p><button id="zq">Quit</button></div>`;
   const inp = $('#zi'); inp.focus();
   const nextP = () => { p = next(); typo = false; t0 = performance.now(); $('#zp').textContent = p.s; inp.value = ''; };
-  const end = () => { if (tok !== run) return; run++; clearInterval(iv); onEnd({ score, errs, ok: count ? score >= count && errs <= maxErr : true }); };
+  const end = () => { if (tok !== run) return; run++; clearInterval(iv); onEnd({ score, errs, ok: count ? score >= count && errs <= maxErr : true, ms: (performance.now() - start) / Math.max(1, score) }); };
   inp.oninput = () => {
     const v = inp.value.trim(), a = String(p.ans);
     if (v === a) { // auto-submit, no Enter
@@ -175,7 +182,7 @@ function zRun({ title, secs, next, count = 0, maxErr = Infinity, onEnd }) {
   nextP();
 }
 
-function zResult(html) { $('#zm').innerHTML = `<div class="card">${html}<p><button class="pri" id="zb">Back</button></p></div>`; $('#zb').onclick = zHome; save(); }
+function zResult(html, back = zHome) { $('#zm').innerHTML = `<div class="card">${html}<p><button class="pri" id="zb">Back</button></p></div>`; $('#zb').onclick = back; save(); }
 const zDiag = () => zRun({ title: '120s standard test', secs: 120, next: gen, onEnd: ({ score }) => {
   S.zm.runs.push({ d: today(), score }); if (score >= 120) addHit(S.zm.hits);
   zResult(`<h2>Score ${score}</h2><p>${(score / 2).toFixed(1)} per minute · target 120 (1.0 s/problem incl. typing). ${score >= 120 ? '<span class="ok">Target hit today.</span>' : `<span class="bad">${120 - score} short.</span>`}</p>`);
@@ -184,12 +191,14 @@ const zSprint = () => { const secs = hard().zm ? 30 : 60; zRun({ title: `${secs}
   S.zm.sprints[today()] = (S.zm.sprints[today()] || 0) + 1; S.zm.mustSprint = false;
   zResult(`<h2>${score} in ${secs}s</h2><p class="mut">Weighted 70% toward: ${esc(slowCats().join(', ') || 'not enough data yet')}</p>`);
 } }); };
-function zLesson(i) {
-  const L = LESSONS[i]; let k = 0;
+const zLesson = i => zWalk(LESSONS[i], () => { S.zm.walked[i] = 1; save(); zHome(); });
+// Interactive walkthrough: type each intermediate result to advance.
+function zWalk(L, done) {
+  let k = 0;
   const step = () => {
-    if (k >= L.steps.length) { S.zm.walked[i] = 1; save(); return zHome(); }
+    if (k >= L.steps.length) return done();
     const [q, a] = L.steps[k];
-    $('#zm').innerHTML = `<div class="card"><h2>${esc(L.name)}: ${esc(L.ex)}</h2><p class="mut">Step ${k + 1}/3</p><p>${esc(q)} = ?</p>
+    $('#zm').innerHTML = `<div class="card"><h2>${esc(L.name)}${L.ex ? ': ' + esc(L.ex) : ''}</h2>${L.tip ? `<p>${esc(L.tip)}</p>` : ''}<p class="mut">Step ${k + 1}/${L.steps.length}</p><p>${esc(q)} = ?</p>
       <input class="zin" id="wi" inputmode="numeric" autocomplete="off" aria-label="step answer"></div>`;
     const w = $('#wi'); w.focus(); w.oninput = () => { if (w.value.trim() === String(a)) { k++; step(); } };
   };
@@ -330,14 +339,14 @@ const TREE = [
   { name: 'Rook & Pawn Endgames', angles: ['rookEndgame', 'pawnEndgame', 'endgame'] },
 ];
 
-function chStage(title, extra = '') {
+function chStage(title, extra = '', tip = '') {
   $('#ch').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(title)}</b><span class="big" id="tm"></span></div>
-    <div class="board" id="bd"></div><p id="msg"></p><div class="row" id="ctl">${extra}<button id="back">Back</button></div></div>`;
+    ${tip ? `<p class="tip">💡 ${esc(tip)}</p>` : ''}<div class="board" id="bd"></div><p id="msg"></p><div class="row" id="ctl">${extra}<button id="back">Back</button></div></div>`;
   $('#back').onclick = chHome;
   return new Board($('#bd'));
 }
-async function series(title, n, getPz, { secs = 0, onEach, onDone } = {}) {
-  const tok = ++run, b = chStage(title); let wins = 0;
+async function series(title, n, getPz, { secs = 0, onEach, onDone, tip } = {}) {
+  const tok = ++run, b = chStage(title, '', tip); let wins = 0; const seen = {};
   for (let k = 0; k < n; k++) {
     say(`Loading ${k + 1}/${n}…`); b.locked = true;
     let pz; try { pz = await getPz(k); } catch (e) { say(`<span class="bad">Couldn't load puzzle: ${esc(e.message)}</span>`); return; }
@@ -347,9 +356,15 @@ async function series(title, n, getPz, { secs = 0, onEach, onDone } = {}) {
     if (!r) return;
     if (r.ok) { wins++; say('<span class="ok">✓ Solved</span>'); await sleep(700); }
     else if (pz.src === 'lichess') addDrill(pz);
+    for (const th of pz.themes || []) { // learner model: every puzzle updates per-theme accuracy
+      const t = S.ch.themes[th] ||= { n: 0, ok: 0 }; t.n++; if (r.ok) t.ok++;
+      const s = seen[th] ||= [0, 0]; s[1]++; if (r.ok) s[0]++;
+    }
     onEach?.(pz, r.ok); save();
   }
   onDone?.(wins);
+  const named = Object.entries(seen).filter(([k]) => THEME_NAME[k]).map(([k, [o, t]]) => `${THEME_NAME[k]} ${o}/${t}`);
+  $('#msg')?.insertAdjacentHTML('beforeend', `<br><span class="mut">${named.length ? 'Noted: ' + esc(named.join(' · ')) + '. ' : ''}${nextTip()}</span>`);
 }
 const placement = () => { let est = 1200;
   series('Placement test (15 puzzles, 800–1800)', 15, () => lichess(est), { secs: 90,
@@ -380,6 +395,8 @@ async function coach(color) {
       b.locked = true; say('Checking…');
       const after = b.c.fen(), loss = ev.cp + (await sf(after, { ms: 600 })).cp; b.locked = false;
       if (loss <= thr) break;
+      const ph = phase(new Chess(before), (+before.split(' ')[5] - 1) * 2);
+      S.ch.halts[ph] = (S.ch.halts[ph] || 0) + 1;
       addDrill({ fen: before, sol: [ev.best], src: 'coach' }); save();
       await punish(b, after, `<span class="bad">✗ HALT: ${sanOf(before, uci)} drops ${(loss / 100).toFixed(1)} pawns.</span> Engine punishes…`, tok);
       if (tok !== run) return;
@@ -467,12 +484,122 @@ function chHome() {
   on('cw', () => coach('w')); on('cb', () => coach('b'));
 }
 
+// ---------- learning: lesson library + learner model ----------
+// Each trick: 3 typed steps, then 15 targeted problems. cats = the telemetry categories it speeds up.
+const TRICKS = [
+  { id: 'round', name: 'Round & adjust (+)', tip: 'Round the second number up to a ten, add, then take back the extra.', steps: [['58 + 40', 98], ['You added 3 too many: 98 − 3', 95], ['Your turn: 66 + 29 (think 66 + 30 − 1)', 95]], cats: ['+ 2d carry'], gen: () => mk(0, R(1, 8) * 10 + R(3, 9), R(1, 8) * 10 + R(7, 9)) },
+  { id: 'countup', name: 'Subtract by counting up', tip: 'For 92 − 57, hop from 57 up to the next ten, then up to 92, and add the hops.', steps: [['Hop from 57 to 60', 3], ['Hop from 60 to 92', 32], ['Add the hops: 3 + 32', 35]], cats: ['− borrow'], gen: () => genWhere(c => c === '− borrow') },
+  { id: 'x5', name: '×5 = ×10, then halve', tip: '5 × 68 → 680 → 340.', steps: [['68 × 10', 680], ['Half of 680', 340], ['Your turn: 5 × 46', 230]], cats: ['× 2-5 × 2d'], gen: () => mk(2, 5, R(12, 99)) },
+  { id: 'x4', name: '×4 = double, double', tip: '4 × 37 → 74 → 148.', steps: [['Double 37', 74], ['Double 74', 148], ['Your turn: 4 × 26', 104]], cats: ['× 2-5 × 2d'], gen: () => mk(2, 4, R(12, 99)) },
+  { id: 'x7', name: '×6 / ×7: tens first', tip: '7 × 68 = 7×60 + 7×8. Say the big part first, then add the small part.', steps: [['7 × 60', 420], ['7 × 8', 56], ['420 + 56', 476]], cats: ['× 6-9 × 2d'], gen: () => mk(2, R(6, 7), R(12, 99)) },
+  { id: 'x8', name: '×8 = double three times', tip: '8 × 23 → 46 → 92 → 184.', steps: [['Double 23', 46], ['Double 46', 92], ['Double 92', 184]], cats: ['× 6-9 × 2d'], gen: () => mk(2, 8, R(12, 99)) },
+  { id: 'x9', name: '×9 = ×10 minus one', tip: '9 × 47 → 470 − 47.', steps: [['47 × 10', 470], ['470 − 47', 423], ['Your turn: 9 × 36', 324]], cats: ['× 6-9 × 2d'], gen: () => mk(2, 9, R(12, 99)) },
+  { id: 'x11', name: '×11 = ×10 plus one', tip: '11 × 43 → 430 + 43.', steps: [['43 × 10', 430], ['430 + 43', 473], ['Your turn: 11 × 67', 737]], cats: ['× 10-12 × 2d'], gen: () => mk(2, 11, R(12, 99)) },
+  { id: 'x12', name: '×12 = ×10 plus double', tip: '12 × 34 → 340 + 68.', steps: [['34 × 10', 340], ['Double 34', 68], ['340 + 68', 408]], cats: ['× 10-12 × 2d'], gen: () => mk(2, 12, R(12, 99)) },
+  { id: 'div5', name: '÷5 = double, drop a zero', tip: '340 ÷ 5 → 680 → 68.', steps: [['Double 340', 680], ['680 ÷ 10', 68], ['Your turn: 415 ÷ 5', 83]], cats: ['÷ by 2-5'], gen: () => mk(3, 5, R(12, 99)) },
+  { id: 'div4', name: '÷4 = halve, halve', tip: '292 ÷ 4 → 146 → 73.', steps: [['Half of 292', 146], ['Half of 146', 73], ['Your turn: 336 ÷ 4', 84]], cats: ['÷ by 2-5'], gen: () => mk(3, 4, R(12, 99)) },
+  { id: 'divchunk', name: 'Divide by chunking tens', tip: '588 ÷ 7: how many 70s fit? Then finish off the remainder.', steps: [['7 × 80', 560], ['588 − 560', 28], ['28 ÷ 7 = 4, so the answer is 80 + 4', 84]], cats: ['÷ by 6-9'], gen: () => mk(3, R(6, 9), R(12, 99)) },
+  { id: 'div12', name: '÷11 / ÷12 by chunking', tip: '564 ÷ 12: 12 × 40 = 480, 84 left over, 84 ÷ 12 = 7, so 47.', steps: [['12 × 40', 480], ['564 − 480', 84], ['84 ÷ 12', 7]], cats: ['÷ by 10-12'], gen: () => mk(3, R(11, 12), R(12, 99)) },
+];
+const topPhase = () => { // where your chess mistakes cluster: game blunders + coach halts
+  const c = {}; for (const o of [S.ch.diag?.phase || {}, S.ch.halts]) for (const [k, v] of Object.entries(o)) c[k] = (c[k] || 0) + v;
+  const e = Object.entries(c).sort((a, b) => b[1] - a[1]); return e[0]?.[1] >= 3 ? e[0][0] : null;
+};
+const phaseBoost = ph => () => topPhase() === ph ? [.25, `most of your mistakes come in the ${ph}`] : null;
+// Each strategy lesson: one-line idea, then apply it on Lichess puzzles with that theme at your level.
+const CH_LESSONS = [
+  { id: 'hang', angle: 'hangingPiece', name: 'Blunder check', tip: "Before every move ask: what does their last move attack, and what of mine is undefended? Take free pieces; never leave one.",
+    boost: () => { const D = S.ch.diag; return D?.games && D.blunders / D.games > 1 ? [.25, `you average ${(D.blunders / D.games).toFixed(1)} blunders per game`] : null; } },
+  { id: 'fork', angle: 'fork', name: 'Forks', tip: "Find a square where one piece hits two targets (knight checks are the classic). They can only save one." },
+  { id: 'pin', angle: 'pin', name: 'Pins', tip: "A piece that can't move without exposing something bigger is frozen. Attack it again, ideally with a pawn." },
+  { id: 'skewer', angle: 'skewer', name: 'Skewers', tip: "Attack the big piece first; when it steps aside, take what was behind it." },
+  { id: 'disc', angle: 'discoveredAttack', name: 'Discovered attacks', tip: "Move one piece out of another's line so both attack at once, best when the moving piece checks too." },
+  { id: 'mate2', angle: 'mateIn2', name: 'Checks, captures, threats', tip: "Look at every check first, then every capture, then threats. Forcing moves find mates." },
+  { id: 'back', angle: 'backRankMate', name: 'Back-rank weakness', tip: "A king walled in by its own pawns dies to a rook on the back rank. Give yours an escape square; punish theirs." },
+  { id: 'overload', angle: 'deflection', name: 'Overloaded defenders', tip: "If one piece guards two things, attack one of them. It can't do both jobs." },
+  { id: 'defend', angle: 'defensiveMove', name: 'Defending', tip: "When attacked, list every option: move, block, capture the attacker, or a bigger counter-threat." },
+  { id: 'open', angle: 'opening', name: 'Opening traps', tip: "Develop knights and bishops, castle early, and punish early queen raids and loose pieces.", boost: phaseBoost('opening') },
+  { id: 'rook', angle: 'rookEndgame', name: 'Rook endgames', tip: "Rooks belong behind passed pawns, and your king is a fighting piece: walk it up.", boost: phaseBoost('endgame') },
+  { id: 'pawn', angle: 'pawnEndgame', name: 'King & pawn endings', tip: "Count moves to the queening square; take the opposition (kings facing, opponent to move).", boost: phaseBoost('endgame') },
+];
+const THEME_NAME = Object.fromEntries(CH_LESSONS.map(l => [l.angle, l.name]));
+const LIB = [...TRICKS, ...CH_LESSONS];
+const practicedToday = id => S.learn[id]?.d === today();
+// need ∈ [0,1]: how much this lesson would help you right now, with the evidence behind it.
+function lessonNeed(L) {
+  let need, why;
+  if (L.cats) {
+    const ts = L.cats.map(c => S.zm.cat[c]).filter(t => t && t.n >= 3);
+    if (!ts.length) { need = .25; why = 'no data on these problems yet'; }
+    else { const ms = ts.reduce((s, t) => s + t.ema, 0) / ts.length; need = Math.min(1, Math.max(0, (ms - 900) / 1500)); why = `you average ${(ms / 1000).toFixed(1)}s on ${L.cats.join(', ')} (target 1.0s)`; }
+    if (S.learn[L.id]?.best < 1000) { need *= .3; why += '; trick mastered'; }
+  } else {
+    const t = S.ch.themes[L.angle];
+    if (!t || t.n < 3) { need = .35; why = t ? `only ${t.n} ${L.name.toLowerCase()} puzzle(s) seen so far` : 'not tested yet'; }
+    else { need = 1 - t.ok / t.n; why = `you solve ${Math.round(t.ok / t.n * 100)}% of ${L.name.toLowerCase()} puzzles (${t.ok}/${t.n})`; }
+    const b = L.boost?.(); if (b) { need = Math.min(1, need + b[0]); why += `; ${b[1]}`; }
+  }
+  if (practicedToday(L.id)) need *= .5;
+  return { need, why };
+}
+const recommend = () => LIB.map(L => ({ L, ...lessonNeed(L) })).sort((a, b) => b.need - a.need);
+const nextTip = () => { const r = recommend()[0]; return `Next I'd suggest <b>${esc(r.L.name)}</b>: ${esc(r.why)}.`; };
+function insights() {
+  const out = [], sec = ms => (ms / 1000).toFixed(1) + 's', pc = x => Math.round(x * 100) + '%';
+  const cats = Object.entries(S.zm.cat).filter(([, t]) => t.n >= 5).sort((a, b) => a[1].ema - b[1].ema);
+  if (cats.length >= 2) out.push(`Fastest math: ${cats[0][0]} (${sec(cats[0][1].ema)}). Slowest: ${cats.at(-1)[0]} (${sec(cats.at(-1)[1].ema)}).`);
+  const N = Object.values(S.zm.cat).reduce((a, t) => a + t.n, 0), E = Object.values(S.zm.cat).reduce((a, t) => a + t.err, 0);
+  if (N >= 30) out.push(`You mistype ${pc(E / N)} of problems${E / N > .05 ? '. Slow down a hair: a typo costs more than a pause.' : '.'}`);
+  if (S.zm.runs.length >= 2) out.push(`120s test: first ${S.zm.runs[0].score}, latest ${S.zm.runs.at(-1).score}, best ${zBest()}.`);
+  const th = Object.entries(S.ch.themes).filter(([k, t]) => THEME_NAME[k] && t.n >= 3).map(([k, t]) => [THEME_NAME[k], t.ok / t.n]).sort((a, b) => b[1] - a[1]);
+  if (th.length >= 2) out.push(`Strongest tactic: ${th[0][0]} (${pc(th[0][1])}). Weakest: ${th.at(-1)[0]} (${pc(th.at(-1)[1])}).`);
+  if (S.ch.pz) out.push(`Puzzle rating estimate: about ${S.ch.pz}.`);
+  if (topPhase()) out.push(`Most of your chess mistakes come in the ${topPhase()}.`);
+  const D = S.ch.diag; if (D?.games) out.push(`Your Chess.com games: ${(D.blunders / D.games).toFixed(1)} blunders per game, ${Math.round(D.loss / Math.max(1, D.moves))} centipawns lost per move.`);
+  const dr = S.ch.drills; if (dr.length) out.push(`Drills: ${dr.filter(d => d.streak >= 3).length} of ${dr.length} retired, ${dr.reduce((a, d) => a + d.fails, 0)} misses so far.`);
+  return out.length ? out : ['Nothing yet. Every drill, puzzle and game you play shows me where you lose time and points.'];
+}
+const startLesson = id => { const L = LIB.find(l => l.id === id); (L.cats ? runTrick : runChLesson)(L); };
+function runTrick(L) {
+  go('zm', () => zWalk(L, () => {
+    const pre = Object.fromEntries(L.cats.map(c => [c, S.zm.cat[c]?.ema]));
+    zRun({ title: `${L.name}: 15 problems`, secs: 60, count: 15, next: L.gen, onEnd: ({ score, ms }) => {
+      const rec = S.learn[L.id] ||= { runs: 0 }; rec.runs++; rec.d = today(); rec.last = ms;
+      if (score >= 15) rec.best = rec.best ? Math.min(rec.best, ms) : ms;
+      const moved = L.cats.filter(c => pre[c] && S.zm.cat[c]).map(c => `${c}: ${(pre[c] / 1000).toFixed(2)}s → ${(S.zm.cat[c].ema / 1000).toFixed(2)}s`);
+      zResult(`<h2>${score}/15 · ${(ms / 1000).toFixed(2)}s each</h2><p class="${ms < 1000 ? 'ok' : 'bad'}">Target: 1.0s per problem.</p>
+        ${moved.length ? `<p class="mut">Updated: ${esc(moved.join(' · '))}</p>` : ''}<p class="mut">${nextTip()}</p>`, () => go('learn'));
+    } });
+  }));
+}
+function runChLesson(L) {
+  go('ch', () => series(`${L.name}: apply it`, 6, () => lichess(S.ch.pz || 1200, L.angle), { tip: L.tip,
+    onEach: (pz, ok) => { S.ch.pz = Math.round(eloUpd(S.ch.pz || 1200, pz.rating, ok, 24)); },
+    onDone: w => { const rec = S.learn[L.id] ||= { runs: 0 }; rec.runs++; rec.d = today(); rec.last = w / 6; save(); say(`<b>${w}/6 solved.</b>`); } }));
+}
+function learnPage() {
+  run++;
+  const row = L => { const { need, why } = lessonNeed(L), r = S.learn[L.id];
+    const tag = !r ? 'new' : L.cats ? (r.best ? `best ${(r.best / 1000).toFixed(2)}s` : `${r.runs}× tried`) : `${r.runs}× · last ${Math.round(r.last * 100)}%`;
+    return `<button class="lesson" data-l="${L.id}"><b>${esc(L.name)}</b> <span class="mut">${tag}</span><div class="bar"><i style="width:${Math.round((1 - need) * 100)}%"></i></div><span class="mut">${esc(why)}</span></button>`; };
+  const rec = recommend(), top = [rec.find(r => r.L.cats), rec.find(r => !r.L.cats)].sort((a, b) => b.need - a.need);
+  top.push(rec.find(r => !top.includes(r)));
+  $('#learn').innerHTML = `<div class="card"><h2>Recommended for you</h2>${top.map(({ L, why }) =>
+      `<button class="lesson" data-l="${L.id}"><b>▶ ${esc(L.name)}</b> <span class="mut">${L.cats ? 'math' : 'chess'}</span><br><span class="mut">${esc(why)}</span></button>`).join('')}</div>
+    <div class="card"><h2>What I've learned about you</h2><ul>${insights().map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>
+    <div class="card"><h2>Chess strategy</h2>${CH_LESSONS.map(row).join('')}</div>
+    <div class="card"><h2>Mental math tricks</h2>${TRICKS.map(row).join('')}</div>`;
+  $('#learn').querySelectorAll('[data-l]').forEach(b => b.onclick = () => startLesson(b.dataset.l));
+}
+
 // ---------- home ----------
 function streak() { let n = 0, d = new Date(); if (!S.days[today()]) d.setDate(d.getDate() - 1);
   while (S.days[d.toLocaleDateString('en-CA')]) { n++; d.setDate(d.getDate() - 1); } return n; }
 function plan() {
   const p = [], sp = S.zm.sprints[today()] || 0, nd = due().length;
   if (nd) p.push([`Clear ${nd} due chess drill(s) — blocks new modules`, () => go('ch', drills), false]);
+  const top = recommend()[0];
+  p.push([`Lesson for you: ${top.L.name} (${top.why})`, () => startLesson(top.L.id), false]);
   if (!S.zm.runs.length) p.push(['Zetamac baseline: 120s standard test', () => go('zm', zDiag), false]);
   else {
     p.push([`Zetamac weakness sprints (${Math.min(sp, 3)}/3)`, () => go('zm', zSprint), sp >= 3]);
@@ -519,7 +646,7 @@ function settings() {
 function go(tab, then) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== tab);
-  ({ home, zm: zHome, ch: chHome, set: settings })[tab]();
+  ({ home, learn: learnPage, zm: zHome, ch: chHome, set: settings })[tab]();
   then?.();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
@@ -532,6 +659,8 @@ if (location.hash === '#test') {
   A(cat(1, 36, 47) === '− borrow' && cat(1, 52, 31) === '− no-borrow', 'sub cats'); // 83−47 borrows, 83−31 doesn't
   for (let i = 0; i < 5000; i++) { const p = gen(); A(Number.isInteger(p.ans) && p.ans >= 2 && p.ans <= 1200, 'range ' + p.s); }
   const d = { streak: 2, fails: 0 }; grade(d, false); A(d.streak === 0 && d.fails === 1, 'grade fail resets');
+  for (const T of TRICKS) for (let i = 0; i < 50; i++) { const p = T.gen(); A(T.cats.includes(p.cat), `${T.id} made ${p.cat}`); }
+  A(recommend().every(r => r.need >= 0 && r.need <= 1), 'need in [0,1]');
   console.log('self-check done');
 }
 
