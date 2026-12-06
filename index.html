@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adaptive Mastery — Chess & Zetamac</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--tx:#e8eaf0;--mut:#8b93a5;--ac:#4f8cff;--ok:#2fbf71;--bad:#ff5a5f;--warn:#f5b942}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:12px}
+nav{display:flex;gap:6px;margin-bottom:12px}
+nav button{flex:1}
+button{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;cursor:pointer}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+button.on{border-color:var(--ac);color:var(--ac)}
+button:disabled{opacity:.4;cursor:not-allowed}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{font-size:18px;margin:0 0 8px} h3{font-size:15px;margin:12px 0 6px}
+.mut{color:var(--mut);font-size:14px}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden;margin:4px 0 2px}
+.bar i{display:block;height:100%;background:var(--ac)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.plan button{display:block;width:100%;text-align:left;margin:6px 0}
+.plan .done{opacity:.5;text-decoration:line-through}
+input{background:#0b0d11;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;width:100%}
+label{display:block;margin:8px 0 2px;font-size:14px;color:var(--mut)}
+.prob{font-size:44px;font-weight:700;text-align:center;margin:10px 0;font-variant-numeric:tabular-nums}
+.zin{font-size:32px;text-align:center}
+.big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:14px} td,th{padding:4px;border-bottom:1px solid var(--line);text-align:left}
+.board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:min(100%,480px);aspect-ratio:1;margin:8px auto;border-radius:6px;overflow:hidden}
+.sq{border:0;border-radius:0;padding:0;min-width:0;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:min(9.5vw,46px);line-height:1;position:relative}
+.lt{background:#eed9b5}.dk{background:#b58863}
+.last{box-shadow:inset 0 0 0 100px rgba(245,215,66,.45)}
+.sel{box-shadow:inset 0 0 0 4px var(--ac)}
+.tgt::after{content:"";width:28%;height:28%;border-radius:50%;background:rgba(0,0,0,.25);position:absolute}
+.pc{pointer-events:none;font-variant-emoji:text}
+.pc.w{color:#fff;text-shadow:0 0 1px #000,0 0 1px #000,0 0 2px #000}
+.pc.b{color:#151515}
+#msg{min-height:1.5em;text-align:center}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+</style>
+</head>
+<body>
+<main>
+  <nav>
+    <button data-tab="home" class="on">Home</button>
+    <button data-tab="zm">Zetamac</button>
+    <button data-tab="ch">Chess</button>
+    <button data-tab="set">Settings</button>
+  </nav>
+  <section id="home"></section>
+  <section id="zm" hidden></section>
+  <section id="ch" hidden></section>
+  <section id="set" hidden></section>
+</main>
+
+<script type="module">
+import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.0.0/+esm';
+
+// ---------- state & persistence ----------
+const today = () => new Date().toLocaleDateString('en-CA');
+const fresh = () => ({ v: 1, updated: 0, days: {},
+  zm: { runs: [], cat: {}, hits: [], tier: 0, walked: {}, mustSprint: false, sprints: {} },
+  ch: { rating: null, hist: [], hits: [], drills: [], analyzed: [], diag: null, pz: null, place: null, tree: 0 } });
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let S = Object.assign(fresh(), store.get('amp_state') || {});
+let CFG = store.get('amp_cfg') || { chess: '', syncKey: '', sbUrl: '', sbKey: '' };
+let pushT;
+function save(activity = true) {
+  if (activity) S.days[today()] = 1;
+  S.updated = Date.now(); store.set('amp_state', S);
+  clearTimeout(pushT); pushT = setTimeout(push, 1500);
+}
+const sbOn = () => CFG.sbUrl && CFG.sbKey && CFG.syncKey;
+const sbH = () => ({ apikey: CFG.sbKey, Authorization: 'Bearer ' + CFG.sbKey, 'x-sync-key': CFG.syncKey });
+async function pull() {
+  if (!sbOn()) return;
+  try {
+    const r = await fetch(`${CFG.sbUrl}/rest/v1/progress?select=data&sync_key=eq.${encodeURIComponent(CFG.syncKey)}`, { headers: sbH() });
+    const [row] = await r.json();
+    if (row && row.data.updated > S.updated) { S = Object.assign(fresh(), row.data); store.set('amp_state', S); render(); }
+  } catch (e) { console.warn('pull failed', e); }
+}
+async function push() {
+  if (!sbOn()) return;
+  try {
+    await fetch(`${CFG.sbUrl}/rest/v1/progress`, { method: 'POST',
+      headers: { ...sbH(), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' },
+      body: JSON.stringify({ sync_key: CFG.syncKey, data: S, updated_at: new Date().toISOString() }) });
+  } catch (e) { console.warn('push failed', e); }
+}
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const j = async u => { const r = await fetch(u); if (!r.ok) throw new Error(`${r.status} ${u}`); return r.json(); };
+const addHit = arr => { if (!arr.includes(today())) arr.push(today()); };
+const zBest = () => Math.max(0, ...S.zm.runs.map(r => r.score));
+const elo = () => Math.max(S.ch.rating?.rapid || 0, S.ch.rating?.blitz || 0);
+const hard = () => ({ ch: elo() >= 1400, zm: zBest() >= 100 });
+let run = 0; // bump to abandon any running activity loop
+
+// ---------- Zetamac engine ----------
+// Standard defaults: + 2–100 each, − reverse of +, × 2–12 by 2–100, ÷ reverse of ×.
+function cat(op, a, b) {
+  if (op === 0) return a < 10 || b < 10 ? '+ with 1-digit' : (a % 10 + b % 10 >= 10 ? '+ 2d carry' : '+ 2d no-carry');
+  if (op === 1) { const x = a + b; return b < 10 ? '− 1-digit' : (x % 10 < b % 10 ? '− borrow' : '− no-borrow'); }
+  if (op === 2) return b < 10 ? '× 1d×1d' : a <= 5 ? '× 2-5 × 2d' : a <= 9 ? '× 6-9 × 2d' : '× 10-12 × 2d';
+  return a <= 5 ? '÷ by 2-5' : a <= 9 ? '÷ by 6-9' : '÷ by 10-12';
+}
+function gen() {
+  const op = R(0, 3);
+  if (op === 0) { const a = R(2, 100), b = R(2, 100); return { s: `${a} + ${b}`, ans: a + b, cat: cat(0, a, b) }; }
+  if (op === 1) { const a = R(2, 100), b = R(2, 100); return { s: `${a + b} − ${b}`, ans: a, cat: cat(1, a, b) }; }
+  const a = R(2, 12), b = R(2, 100);
+  if (op === 2) return { s: Math.random() < .5 ? `${a} × ${b}` : `${b} × ${a}`, ans: a * b, cat: cat(2, a, b) };
+  return { s: `${a * b} ÷ ${a}`, ans: b, cat: cat(3, a, b) };
+}
+const genWhere = pred => { for (let i = 0; i < 2000; i++) { const p = gen(); if (pred(p.cat)) return p; } return gen(); };
+function slowCats() {
+  const c = Object.entries(S.zm.cat).filter(([, t]) => t.n >= 3).sort((x, y) => y[1].ema - x[1].ema);
+  return c.slice(0, Math.max(1, Math.ceil(c.length * .2))).map(([k]) => k);
+}
+// 70% from slowest 20% of problem types, 30% general maintenance.
+const genWeighted = () => { const slow = slowCats(); return slow.length && Math.random() < .7 ? genWhere(c => c === pick(slow)) : gen(); };
+
+const LESSONS = [
+  { name: 'Left-to-right addition', ex: '47 + 38', steps: [['Tens first: 40 + 30', 70], ['Add first ones: 70 + 7', 77], ['Add the last ones: 77 + 8', 85]],
+    gate: { pred: c => c === '+ 2d carry', n: 25, secs: 40, label: 'carrying additions' } },
+  { name: 'Complement subtraction', ex: '83 − 47', steps: [['Round 47 up to 50: 83 − 50', 33], ['You took 3 too many, add back: 33 + 3', 36], ['Verify: 47 + 36', 83]],
+    gate: { pred: c => c === '− borrow', n: 25, secs: 45, label: 'borrowing subtractions' } },
+  { name: 'Distributive multiplication', ex: '7 × 68', steps: [['Tens: 7 × 60', 420], ['Ones: 7 × 8', 56], ['Combine: 420 + 56', 476]],
+    gate: { pred: c => c === '× 2-5 × 2d' || c === '× 6-9 × 2d', n: 25, secs: 30, label: '2-digit × 1-digit' } },
+  { name: 'Division = reverse times table', ex: '564 ÷ 12', steps: [['Biggest round chunk: 12 × 40', 480], ['What is left: 564 − 480', 84], ['84 ÷ 12 = 7, so the answer is 40 + 7', 47]],
+    gate: { pred: c => c.startsWith('÷'), n: 25, secs: 40, label: 'divisions' } },
+  { name: '×11 / ×12 split', ex: '12 × 34', steps: [['10 × 34', 340], ['2 × 34', 68], ['340 + 68', 408]],
+    gate: { pred: c => c === '× 10-12 × 2d', n: 20, secs: 30, label: '×10–12 problems' } },
+  { name: 'Full standard mix', ex: '', steps: [], gate: { pred: () => true, n: 40, secs: 45, label: 'mixed standard problems' } },
+];
+
+function zRun({ title, secs, next, count = 0, maxErr = Infinity, onEnd }) {
+  const tok = ++run; let score = 0, errs = 0, p, t0, typo, left = secs;
+  $('#zm').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(title)}</b>
+    <span class="big" id="zt">${secs}s</span><span class="big" id="zs">0${count ? '/' + count : ''}</span></div>
+    <div class="prob" id="zp"></div><input class="zin" id="zi" inputmode="numeric" autocomplete="off" aria-label="answer">
+    <p class="mut" id="ze"></p><button id="zq">Quit</button></div>`;
+  const inp = $('#zi'); inp.focus();
+  const nextP = () => { p = next(); typo = false; t0 = performance.now(); $('#zp').textContent = p.s; inp.value = ''; };
+  const end = () => { if (tok !== run) return; run++; clearInterval(iv); onEnd({ score, errs, ok: count ? score >= count && errs <= maxErr : true }); };
+  inp.oninput = () => {
+    const v = inp.value.trim(), a = String(p.ans);
+    if (v === a) { // auto-submit, no Enter
+      const ms = performance.now() - t0, t = S.zm.cat[p.cat] ||= { n: 0, ema: 0, err: 0 };
+      t.ema = t.n ? t.ema * .8 + ms * .2 : ms; t.n++; if (typo) t.err++;
+      score++; $('#zs').textContent = score + (count ? '/' + count : '');
+      if (count && score >= count) return end();
+      nextP();
+    } else if (v && !a.startsWith(v) && !typo) {
+      typo = true; errs++; $('#ze').innerHTML = `<span class="bad">Typos: ${errs}</span>`;
+      if (errs > maxErr) end();
+    }
+  };
+  $('#zq').onclick = () => { run++; clearInterval(iv); zHome(); };
+  const iv = setInterval(() => { if (tok !== run) return clearInterval(iv); $('#zt').textContent = --left + 's'; if (left <= 0) end(); }, 1000);
+  nextP();
+}
+
+function zResult(html) { $('#zm').innerHTML = `<div class="card">${html}<p><button class="pri" id="zb">Back</button></p></div>`; $('#zb').onclick = zHome; save(); }
+const zDiag = () => zRun({ title: '120s standard test', secs: 120, next: gen, onEnd: ({ score }) => {
+  S.zm.runs.push({ d: today(), score }); if (score >= 120) addHit(S.zm.hits);
+  zResult(`<h2>Score ${score}</h2><p>${(score / 2).toFixed(1)} per minute · target 120 (1.0 s/problem incl. typing). ${score >= 120 ? '<span class="ok">Target hit today.</span>' : `<span class="bad">${120 - score} short.</span>`}</p>`);
+} });
+const zSprint = () => { const secs = hard().zm ? 30 : 60; zRun({ title: `${secs}s weakness sprint`, secs, next: genWeighted, onEnd: ({ score }) => {
+  S.zm.sprints[today()] = (S.zm.sprints[today()] || 0) + 1; S.zm.mustSprint = false;
+  zResult(`<h2>${score} in ${secs}s</h2><p class="mut">Weighted 70% toward: ${esc(slowCats().join(', ') || 'not enough data yet')}</p>`);
+} }); };
+function zLesson(i) {
+  const L = LESSONS[i]; let k = 0;
+  const step = () => {
+    if (k >= L.steps.length) { S.zm.walked[i] = 1; save(); return zHome(); }
+    const [q, a] = L.steps[k];
+    $('#zm').innerHTML = `<div class="card"><h2>${esc(L.name)}: ${esc(L.ex)}</h2><p class="mut">Step ${k + 1}/3</p><p>${esc(q)} = ?</p>
+      <input class="zin" id="wi" inputmode="numeric" autocomplete="off" aria-label="step answer"></div>`;
+    const w = $('#wi'); w.focus(); w.oninput = () => { if (w.value.trim() === String(a)) { k++; step(); } };
+  };
+  step();
+}
+function zGate(i) {
+  const g = LESSONS[i].gate, secs = Math.round(g.secs * (hard().zm ? .85 : 1));
+  zRun({ title: `Gate: ${g.n} ${g.label} in ${secs}s, zero typos`, secs, count: g.n, maxErr: 0, next: () => genWhere(g.pred), onEnd: ({ score, errs, ok }) => {
+    if (ok) S.zm.tier = Math.max(S.zm.tier, i + 1); else S.zm.mustSprint = true;
+    zResult(ok ? `<h2 class="ok">Gate passed</h2><p>Next tier unlocked.</p>`
+      : `<h2 class="bad">Gate failed</h2><p>${score}/${g.n}, ${errs} typo(s). Gates are locked until you finish a weakness sprint.</p>`);
+  } });
+}
+function zHome() {
+  run++;
+  const cats = Object.entries(S.zm.cat).sort((a, b) => b[1].ema - a[1].ema), slow = slowCats();
+  const t = S.zm.tier;
+  $('#zm').innerHTML = `<div class="card"><h2>Zetamac</h2><p>Best <b>${zBest()}</b> / 120 · days at 120+: ${S.zm.hits.length}/3${hard().zm ? ' · <span class="warn">tightened timings</span>' : ''}</p>
+    <div class="row"><button class="pri" id="zd">120s standard test</button><button id="zsp">${hard().zm ? 30 : 60}s weakness sprint</button></div></div>
+    <div class="card"><h2>Shortcut tiers</h2>${LESSONS.map((L, i) => `<div class="row" style="margin:6px 0">
+      <span style="flex:1">${i < t ? '✅' : i === t ? '▶' : '🔒'} ${esc(L.name)}</span>
+      ${i <= t && L.steps.length ? `<button data-walk="${i}">Walkthrough</button>` : ''}
+      ${i === t ? `<button class="pri" data-gate="${i}" ${(L.steps.length && !S.zm.walked[i]) || S.zm.mustSprint ? 'disabled' : ''}>Gate</button>` : ''}</div>`).join('')}
+      ${S.zm.mustSprint ? '<p class="bad">Failed gate: do a weakness sprint to unlock retries.</p>' : ''}</div>
+    <div class="card"><h2>Telemetry (avg ms, recent-weighted)</h2>${cats.length ? `<table><tr><th>Type</th><th>ms</th><th>n</th><th>typos</th></tr>
+      ${cats.map(([k, v]) => `<tr class="${slow.includes(k) ? 'bad' : ''}"><td>${esc(k)}</td><td>${Math.round(v.ema)}</td><td>${v.n}</td><td>${v.err}</td></tr>`).join('')}</table>
+      <p class="mut">Red = slowest 20%, targeted by sprints.</p>` : '<p class="mut">Run the 120s test to get a baseline.</p>'}</div>`;
+  $('#zd').onclick = zDiag; $('#zsp').onclick = zSprint;
+  $('#zm').querySelectorAll('[data-walk]').forEach(b => b.onclick = () => zLesson(+b.dataset.walk));
+  $('#zm').querySelectorAll('[data-gate]').forEach(b => b.onclick = () => zGate(+b.dataset.gate));
+}
+
+// ---------- Stockfish (WASM/asm.js worker from CDN) ----------
+const SF = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
+let eng, q = Promise.resolve();
+// Returns score from side-to-move POV in centipawns, clamped to ±1000 (mates = ±1000).
+function sf(fen, { ms = 300, skill = 20 } = {}) {
+  return q = q.then(() => new Promise(res => {
+    const c = new Chess(fen);
+    if (c.isGameOver()) return res({ cp: c.isCheckmate() ? -1000 : 0, best: null, pv: [] });
+    eng ||= new Worker(URL.createObjectURL(new Blob([`importScripts('${SF}')`], { type: 'application/javascript' })));
+    let cp = 0, pv = [];
+    eng.onmessage = e => {
+      const l = String(e.data);
+      if (l.startsWith('info') && l.includes(' pv ')) {
+        const m = l.match(/score (cp|mate) (-?\d+)/);
+        if (m) cp = m[1] === 'cp' ? +m[2] : (+m[2] > 0 ? 1000 : -1000);
+        pv = l.split(' pv ')[1].trim().split(' ');
+      }
+      if (l.startsWith('bestmove')) res({ cp: Math.max(-1000, Math.min(1000, cp)), best: l.split(' ')[1], pv });
+    };
+    eng.postMessage(`setoption name Skill Level value ${skill}`);
+    eng.postMessage('position fen ' + fen);
+    eng.postMessage('go movetime ' + ms);
+  })).catch(e => { console.error(e); return { cp: 0, best: null, pv: [] }; });
+}
+
+// ---------- board ----------
+const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+class Board {
+  constructor(el) { this.el = el; this.c = new Chess(); this.onMove = () => {}; this.locked = false;
+    el.onclick = e => { const b = e.target.closest('[data-sq]'); if (b) this.click(b.dataset.sq); }; }
+  set(fen, orient) { this.c = new Chess(fen); this.orient = orient || this.c.turn(); this.sel = null; this.last = null; this.draw(); }
+  play(uci) { const m = this.c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' }); this.last = [m.from, m.to]; this.sel = null; this.draw(); return m; }
+  click(sq) {
+    if (this.locked) return;
+    if (this.sel && this.sel !== sq) {
+      const m = this.c.moves({ square: this.sel, verbose: true }).find(m => m.to === sq);
+      if (m) { const before = this.c.fen(), uci = m.from + m.to + (m.promotion ? 'q' : ''); this.play(uci); return this.onMove(uci, before); }
+    }
+    const p = this.c.get(sq); this.sel = p && p.color === this.c.turn() ? sq : null; this.draw();
+  }
+  draw() {
+    const F = 'abcdefgh', tg = this.sel ? this.c.moves({ square: this.sel, verbose: true }).map(m => m.to) : [];
+    let h = '';
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const sq = (this.orient === 'w' ? F[f] : F[7 - f]) + (this.orient === 'w' ? 8 - r : r + 1), p = this.c.get(sq);
+      const cl = ['sq', (f + r) % 2 ? 'dk' : 'lt', sq === this.sel && 'sel', this.last?.includes(sq) && 'last', tg.includes(sq) && 'tgt'].filter(Boolean).join(' ');
+      h += `<button class="${cl}" data-sq="${sq}" aria-label="${sq}${p ? ' ' + (p.color === 'w' ? 'white ' : 'black ') + p.type : ''}">${p ? `<span class="pc ${p.color}">${GLYPH[p.type]}︎</span>` : ''}</button>`;
+    }
+    this.el.innerHTML = h;
+  }
+}
+const waitMove = b => new Promise(r => b.onMove = (uci, before) => r({ uci, before }));
+const say = (h) => { const m = $('#msg'); if (m) m.innerHTML = h; };
+const sanOf = (fen, uci) => { try { return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' }).san; } catch { return uci; } };
+async function punish(b, fenAfter, msg, tok) {
+  b.locked = true; say(msg);
+  const r = await sf(fenAfter, { ms: 500 });
+  for (const u of r.pv.slice(0, 5)) { if (tok !== run) return; await sleep(750); try { b.play(u); } catch { break; } }
+  await sleep(1200); b.locked = false;
+}
+const lossOf = async (before, after) => (await sf(before, { ms: 300 })).cp + (await sf(after, { ms: 300 })).cp;
+
+// ---------- drills (spaced repetition) ----------
+const due = () => S.ch.drills.filter(d => d.streak < 3 && d.due <= Date.now());
+function addDrill(d) { if (!S.ch.drills.some(x => x.fen === d.fen)) S.ch.drills.push({ ...d, streak: 0, fails: 0, due: Date.now() }); }
+function grade(d, ok) { // 3 consecutive clean solves, spaced 10 min / 1 day / 3 days
+  if (ok) { d.streak++; d.due = Date.now() + [0, 6e5, 864e5, 2592e5][d.streak]; } else { d.streak = 0; d.fails++; d.due = Date.now(); }
+}
+// Solve a puzzle {fen, sol:[uci…]}. User plays sol[0], sol[2]…; opponent replies auto-play.
+async function solve(b, pz, { secs = 0, tok } = {}) {
+  b.set(pz.fen); const t0 = Date.now(); let i = 0, iv;
+  const timeout = secs ? sleep(secs * 1000).then(() => ({ timeout: true })) : new Promise(() => {});
+  if (secs) { let l = secs; $('#tm').textContent = l + 's'; iv = setInterval(() => { $('#tm') && ($('#tm').textContent = --l + 's'); }, 1000); }
+  try {
+    while (i < pz.sol.length) {
+      const mv = await Promise.race([waitMove(b), timeout]);
+      if (tok !== run) return null;
+      if (mv.timeout) { b.locked = true; say(`<span class="bad">⏱ Out of time.</span> Best was ${sanOf(b.c.fen(), pz.sol[i])}.`); await sleep(1500); b.locked = false; return { ok: false }; }
+      let ok = mv.uci.slice(0, 4) === pz.sol[i].slice(0, 4) || b.c.isCheckmate();
+      if (!ok && pz.sol.length === 1) { b.locked = true; say('Checking…'); ok = (await lossOf(mv.before, b.c.fen())) < 50; b.locked = false; }
+      if (!ok) {
+        await punish(b, b.c.fen(), `<span class="bad">✗ ${sanOf(mv.before, mv.uci)} fails.</span> Watch the refutation…`, tok);
+        b.set(mv.before); b.play(pz.sol[i]); say(`Correct was <b>${sanOf(mv.before, pz.sol[i])}</b>.`); await sleep(1600);
+        return { ok: false };
+      }
+      i++;
+      if (b.c.isCheckmate()) break;
+      if (i < pz.sol.length) { b.locked = true; await sleep(400); b.play(pz.sol[i]); b.locked = false; i++; }
+    }
+    return { ok: true, ms: Date.now() - t0 };
+  } finally { clearInterval(iv); }
+}
+
+// ---------- Lichess puzzles (placement + skill tree) ----------
+const DIFF = [['easiest', -600], ['easier', -300], ['normal', 0], ['harder', 300], ['hardest', 600]];
+async function lichess(est, angle) {
+  const d = DIFF.reduce((a, x) => Math.abs(1500 + x[1] - est) < Math.abs(1500 + a[1] - est) ? x : a)[0];
+  const r = await j(`https://lichess.org/api/puzzle/next?difficulty=${d}${angle ? '&angle=' + angle : ''}`);
+  return { fen: r.puzzle.fen, sol: r.puzzle.solution, rating: r.puzzle.rating, src: 'lichess', themes: r.puzzle.themes };
+}
+const eloUpd = (est, pr, won, k) => est + k * ((won ? 1 : 0) - 1 / (1 + 10 ** ((pr - est) / 400)));
+const TREE = [
+  { name: 'Tactical Vision', angles: ['hangingPiece', 'fork', 'pin', 'discoveredAttack', 'skewer'] },
+  { name: 'Calculation Depth', angles: ['long', 'mateIn3', 'deflection', 'attraction'] },
+  { name: 'Positional & Pawn Play', angles: ['advancedPawn', 'quietMove', 'defensiveMove', 'zugzwang'] },
+  { name: 'Rook & Pawn Endgames', angles: ['rookEndgame', 'pawnEndgame', 'endgame'] },
+];
+
+function chStage(title, extra = '') {
+  $('#ch').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(title)}</b><span class="big" id="tm"></span></div>
+    <div class="board" id="bd"></div><p id="msg"></p><div class="row" id="ctl">${extra}<button id="back">Back</button></div></div>`;
+  $('#back').onclick = chHome;
+  return new Board($('#bd'));
+}
+async function series(title, n, getPz, { secs = 0, onEach, onDone } = {}) {
+  const tok = ++run, b = chStage(title); let wins = 0;
+  for (let k = 0; k < n; k++) {
+    say(`Loading ${k + 1}/${n}…`); b.locked = true;
+    let pz; try { pz = await getPz(k); } catch (e) { say(`<span class="bad">Couldn't load puzzle: ${esc(e.message)}</span>`); return; }
+    if (tok !== run) return; b.locked = false;
+    say(`${k + 1}/${n} · ${pz.rating ? 'rated ' + pz.rating + ' · ' : ''}${b.c ? '' : ''}find the best move for ${new Chess(pz.fen).turn() === 'w' ? 'White' : 'Black'}`);
+    const r = await solve(b, pz, { secs, tok });
+    if (!r) return;
+    if (r.ok) { wins++; say('<span class="ok">✓ Solved</span>'); await sleep(700); }
+    else if (pz.src === 'lichess') addDrill(pz);
+    onEach?.(pz, r.ok); save();
+  }
+  onDone?.(wins);
+}
+const placement = () => { let est = 1200;
+  series('Placement test (15 puzzles, 800–1800)', 15, () => lichess(est), { secs: 90,
+    onEach: (pz, ok) => { est = Math.max(800, Math.min(1800, eloUpd(est, pz.rating, ok, 120))); },
+    onDone: () => { S.ch.place = S.ch.pz = Math.round(est); save(); say(`<b>Placement: ~${Math.round(est)} puzzle rating.</b> Starting module: ${TREE[S.ch.tree].name}.`); } }); };
+const modPractice = () => { const m = TREE[S.ch.tree % TREE.length];
+  series(`${m.name}: practice`, 10, () => lichess(S.ch.pz || 1200, pick(m.angles)),
+    { onEach: (pz, ok) => { S.ch.pz = Math.round(eloUpd(S.ch.pz || 1200, pz.rating, ok, 24)); } }); };
+const modGate = () => { const m = TREE[S.ch.tree % TREE.length], secs = hard().ch ? 30 : 45;
+  series(`${m.name}: gate (9/10, ${secs}s each, no hints)`, 10, () => lichess(S.ch.pz || 1200, pick(m.angles)), { secs,
+    onDone: w => { const ok = w >= 9; if (ok) S.ch.tree++; save();
+      say(ok ? `<span class="ok">Gate passed (${w}/10). Next: ${TREE[S.ch.tree % TREE.length].name}.</span>` : `<span class="bad">Gate failed (${w}/10). Misses were added to your drill queue.</span>`); } }); };
+const drills = () => { const list = due();
+  series(`Due drills (${list.length})`, list.length, k => list[k], { onEach: (d, ok) => grade(d, ok),
+    onDone: w => say(`${w}/${list.length} clean. ${due().length ? '<span class="bad">Failures are due again now.</span>' : '<span class="ok">Queue clear.</span>'}`) }); };
+
+// ---------- coach mode ----------
+async function coach(color) {
+  const tok = ++run, b = chStage(`Coach game (you: ${color === 'w' ? 'White' : 'Black'})`), thr = hard().ch ? 50 : 100;
+  const skill = Math.max(0, Math.min(20, Math.round(((elo() || 1000) - 800) / 80)));
+  b.set(new Chess().fen(), color);
+  while (!b.c.isGameOver()) {
+    if (tok !== run) return;
+    if (b.c.turn() !== color) { b.locked = true; say('Engine thinking…'); const r = await sf(b.c.fen(), { ms: 300, skill }); if (tok !== run) return; b.play(r.best); continue; }
+    const before = b.c.fen(); b.locked = true; say('…'); const ev = await sf(before, { ms: 600 }); b.locked = false; say('Your move.');
+    for (let tries = 0; ; tries++) {
+      const { uci } = await waitMove(b); if (tok !== run) return;
+      b.locked = true; say('Checking…');
+      const after = b.c.fen(), loss = ev.cp + (await sf(after, { ms: 600 })).cp; b.locked = false;
+      if (loss <= thr) break;
+      addDrill({ fen: before, sol: [ev.best], src: 'coach' }); save();
+      await punish(b, after, `<span class="bad">✗ HALT: ${sanOf(before, uci)} drops ${(loss / 100).toFixed(1)} pawns.</span> Engine punishes…`, tok);
+      if (tok !== run) return;
+      b.set(before, color);
+      say(`Find a move losing ≤ ${thr / 100} pawn.${tries >= 1 && !hard().ch ? ` Hint: move the piece on <b>${ev.best.slice(0, 2)}</b>.` : ''}`);
+    }
+  }
+  say(`Game over: ${b.c.isCheckmate() ? (b.c.turn() === color ? 'you were mated' : 'you won') : 'draw'}.`); save();
+}
+
+// ---------- Chess.com ----------
+async function syncRating() {
+  const s = await j(`https://api.chess.com/pub/player/${encodeURIComponent(CFG.chess.toLowerCase())}/stats`);
+  const rapid = s.chess_rapid?.last?.rating, blitz = s.chess_blitz?.last?.rating;
+  S.ch.rating = { rapid, blitz, at: Date.now() };
+  S.ch.hist = S.ch.hist.filter(h => h.d !== today()).concat({ d: today(), rapid, blitz });
+  if (Math.max(rapid || 0, blitz || 0) >= 1500) addHit(S.ch.hits);
+  save();
+}
+const phase = (c, ply) => { if (ply < 24) return 'opening'; const n = c.board().flat().filter(p => p && p.type !== 'p' && p.type !== 'k').length; return n <= 6 ? 'endgame' : 'middlegame'; };
+async function analyze(n = 10) {
+  const tok = ++run, u = CFG.chess.toLowerCase();
+  $('#ch').innerHTML = `<div class="card"><h2>Analyzing games</h2><p id="msg">Fetching archives…</p><div class="bar"><i id="pb" style="width:0"></i></div><button id="back">Stop</button></div>`;
+  $('#back').onclick = chHome;
+  try {
+    const { archives } = await j(`https://api.chess.com/pub/player/${encodeURIComponent(u)}/games/archives`);
+    let games = [];
+    for (const url of archives.slice(-4).reverse()) {
+      games.push(...(await j(url)).games.filter(g => g.rules === 'chess' && ['rapid', 'blitz'].includes(g.time_class) && !S.ch.analyzed.includes(g.url)).reverse());
+      if (games.length >= n) break;
+    }
+    games = games.slice(0, n);
+    const D = S.ch.diag ||= { games: 0, moves: 0, loss: 0, blunders: 0, phase: {}, eco: {} };
+    for (const [gi, g] of games.entries()) {
+      if (tok !== run) return;
+      const c = new Chess(); c.loadPgn(g.pgn);
+      const color = g.white.username.toLowerCase() === u ? 'w' : 'b', hist = c.history();
+      const r = new Chess(), fens = [r.fen()], phases = [];
+      for (const san of hist) { phases.push(phase(r, fens.length - 1)); r.move(san); fens.push(r.fen()); }
+      const E = [];
+      for (let i = 0; i < fens.length; i++) {
+        if (tok !== run) return;
+        say(`Game ${gi + 1}/${games.length} vs ${esc(color === 'w' ? g.black.username : g.white.username)} · position ${i + 1}/${fens.length}`);
+        $('#pb').style.width = ((gi + i / fens.length) / games.length * 100) + '%';
+        E.push(await sf(fens[i], { ms: 150 }));
+      }
+      const eco = (g.eco || '').split('/').pop().replace(/-/g, ' ').slice(0, 40) || 'Unknown';
+      for (let i = 0; i < hist.length; i++) {
+        if (new Chess(fens[i]).turn() !== color) continue;
+        const loss = Math.max(0, E[i].cp + E[i + 1].cp);
+        D.moves++; D.loss += loss;
+        const o = D.eco[eco] ||= { n: 0, loss: 0, games: 0 }; o.n++; o.loss += loss;
+        if (loss >= 150 && E[i].cp > -300 && E[i].best) { // blunder from a not-already-lost position
+          D.blunders++; D.phase[phases[i]] = (D.phase[phases[i]] || 0) + 1;
+          addDrill({ fen: fens[i], sol: [E[i].best], src: 'game', played: hist[i], loss, url: g.url });
+        }
+      }
+      D.games++; D.eco[eco].games++; S.ch.analyzed.push(g.url); save();
+    }
+    chHome();
+  } catch (e) { say(`<span class="bad">${esc(e.message)}</span>`); }
+}
+
+function chHome() {
+  run++;
+  const r = S.ch.rating, D = S.ch.diag, m = TREE[S.ch.tree % TREE.length], nd = due().length;
+  const leaks = D ? Object.entries(D.eco).filter(([, o]) => o.n >= 5).sort((a, b) => b[1].loss / b[1].n - a[1].loss / a[1].n).slice(0, 4) : [];
+  $('#ch').innerHTML = `<div class="card"><h2>Chess</h2>${CFG.chess ? `<p>${esc(CFG.chess)} · Rapid <b>${r?.rapid ?? '–'}</b> · Blitz <b>${r?.blitz ?? '–'}</b> · days at 1500+: ${S.ch.hits.length}/3${hard().ch ? ' · <span class="warn">hard mode: 0.5-pawn halts, no hints</span>' : ''}</p>
+      <div class="row"><button id="sync">Sync Chess.com</button><button id="an">Analyze 10 new games</button></div>` : '<p class="bad">Set your Chess.com username in Settings.</p>'}</div>
+    <div class="card"><h2>Drills</h2><p>${nd} due · ${S.ch.drills.filter(d => d.streak >= 3).length} mastered · ${S.ch.drills.length} total</p>
+      <button class="pri" id="dr" ${nd ? '' : 'disabled'}>Solve due drills</button></div>
+    <div class="card"><h2>Skill tree</h2><p>${TREE.map((t, i) => `${i < S.ch.tree ? '✅' : i === S.ch.tree % TREE.length ? '▶' : '🔒'} ${t.name}`).join('<br>')}</p>
+      <p class="mut">Puzzle rating ~${S.ch.pz ?? '?'}${nd ? ' · <span class="bad">clear due drills to unlock modules & coach</span>' : ''}</p>
+      <div class="row">${S.ch.place == null ? '<button class="pri" id="pl">Placement test</button>' : ''}
+      <button id="mp" ${nd || S.ch.place == null ? 'disabled' : ''}>Practice: ${m.name}</button>
+      <button id="mg" ${nd || S.ch.place == null ? 'disabled' : ''}>Gate test</button></div></div>
+    <div class="card"><h2>Punishing coach</h2><p class="mut">Play the engine. Any move dropping > ${hard().ch ? 0.5 : 1.0} pawn halts the game until you find a sound move.</p>
+      <div class="row"><button id="cw" ${nd ? 'disabled' : ''}>Play White</button><button id="cb" ${nd ? 'disabled' : ''}>Play Black</button></div></div>
+    ${D ? `<div class="card"><h2>Diagnostic (${D.games} games)</h2><p>Avg loss ${Math.round(D.loss / Math.max(1, D.moves))} cp/move · ${(D.blunders / Math.max(1, D.games)).toFixed(1)} blunders/game</p>
+      <p>Blunders by phase: ${Object.entries(D.phase).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none'}</p>
+      ${leaks.length ? `<h3>Opening leaks (avg cp lost/move)</h3><table>${leaks.map(([k, o]) => `<tr><td>${esc(k)}</td><td>${Math.round(o.loss / o.n)}</td><td>${o.games} g</td></tr>`).join('')}</table>` : ''}</div>` : ''}`;
+  const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
+  on('sync', () => syncRating().then(chHome).catch(e => alert(e.message)));
+  on('an', () => analyze(10)); on('dr', drills); on('pl', placement); on('mp', modPractice); on('mg', modGate);
+  on('cw', () => coach('w')); on('cb', () => coach('b'));
+}
+
+// ---------- home ----------
+function streak() { let n = 0, d = new Date(); if (!S.days[today()]) d.setDate(d.getDate() - 1);
+  while (S.days[d.toLocaleDateString('en-CA')]) { n++; d.setDate(d.getDate() - 1); } return n; }
+function plan() {
+  const p = [], sp = S.zm.sprints[today()] || 0, nd = due().length;
+  if (nd) p.push([`Clear ${nd} due chess drill(s) — blocks new modules`, () => go('ch', drills), false]);
+  if (!S.zm.runs.length) p.push(['Zetamac baseline: 120s standard test', () => go('zm', zDiag), false]);
+  else {
+    p.push([`Zetamac weakness sprints (${Math.min(sp, 3)}/3)`, () => go('zm', zSprint), sp >= 3]);
+    if (S.zm.tier < LESSONS.length) p.push([`Zetamac tier: ${LESSONS[S.zm.tier].name}`, () => go('zm'), false]);
+    p.push(['Zetamac 120s test', () => go('zm', zDiag), S.zm.runs.some(r => r.d === today())]);
+  }
+  if (!CFG.chess) p.push(['Set Chess.com username', () => go('set'), false]);
+  else {
+    p.push(['Sync Chess.com rating', () => go('ch', () => syncRating().then(chHome)), S.ch.hist.some(h => h.d === today())]);
+    if (!S.ch.diag) p.push(['Diagnose your last 10 games', () => go('ch', () => analyze(10)), false]);
+    if (S.ch.place == null) p.push(['Chess placement test', () => go('ch', placement), false]);
+    else p.push([`Week focus: ${TREE[S.ch.tree % TREE.length].name} practice`, () => go('ch'), false]);
+    p.push(['One punishing coach game', () => go('ch'), false]);
+  }
+  return p;
+}
+function home() {
+  const e = elo(), zb = zBest(), done = S.ch.hits.length >= 3 && S.zm.hits.length >= 3, items = plan();
+  $('#home').innerHTML = `<div class="card"><h2>${done ? '🏁 Curriculum complete' : 'Progress to mastery'}</h2>
+      <div>Chess.com: <b>${e || '–'}</b> / 1500 <span class="mut">(${S.ch.hits.length}/3 days)</span></div><div class="bar"><i style="width:${Math.min(100, e / 15)}%"></i></div>
+      <div style="margin-top:8px">Zetamac: <b>${zb}</b> / 120 <span class="mut">(${S.zm.hits.length}/3 days)</span></div><div class="bar"><i style="width:${Math.min(100, zb / 1.2)}%"></i></div>
+      <p>🔥 ${streak()}-day streak${sbOn() ? ' · ☁ synced' : ' · <span class="mut">local only</span>'}</p></div>
+    <div class="card plan"><h2>Today</h2>${items.map(([t, , d], i) => `<button data-i="${i}" class="${d ? 'done' : ''}">${d ? '✓' : '○'} ${esc(t)}</button>`).join('')}</div>`;
+  $('#home').querySelectorAll('[data-i]').forEach(b => b.onclick = () => items[+b.dataset.i][1]());
+}
+
+// ---------- settings ----------
+function settings() {
+  $('#set').innerHTML = `<div class="card"><h2>Settings</h2>
+    <label for="cu">Chess.com username</label><input id="cu" value="${esc(CFG.chess)}" autocomplete="off">
+    <h3>Cross-device sync (optional, Supabase)</h3><p class="mut">Use the same sync key on every device. Treat it like a password.</p>
+    <label for="sk">Sync key</label><input id="sk" value="${esc(CFG.syncKey)}" autocomplete="off">
+    <label for="su">Supabase URL</label><input id="su" value="${esc(CFG.sbUrl)}" placeholder="https://xxxx.supabase.co" autocomplete="off">
+    <label for="sa">Supabase anon key</label><input id="sa" value="${esc(CFG.sbKey)}" autocomplete="off">
+    <p class="row"><button class="pri" id="ss">Save</button><button id="sg">Generate sync key</button></p><p id="sm" class="mut"></p></div>`;
+  $('#sg').onclick = () => { $('#sk').value = crypto.randomUUID(); };
+  $('#ss').onclick = async () => {
+    CFG = { chess: $('#cu').value.trim(), syncKey: $('#sk').value.trim(), sbUrl: $('#su').value.trim().replace(/\/$/, ''), sbKey: $('#sa').value.trim() };
+    store.set('amp_cfg', CFG); $('#sm').textContent = 'Saved.'; await pull(); push();
+  };
+}
+
+// ---------- nav ----------
+function go(tab, then) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  document.querySelectorAll('main > section').forEach(s => s.hidden = s.id !== tab);
+  ({ home, zm: zHome, ch: chHome, set: settings })[tab]();
+  then?.();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
+const render = () => go(document.querySelector('nav button.on').dataset.tab);
+
+// ---------- self-check: open with #test ----------
+if (location.hash === '#test') {
+  const A = (c, m) => console.assert(c, m);
+  A(cat(0, 47, 38) === '+ 2d carry' && cat(0, 41, 38) === '+ 2d no-carry' && cat(0, 5, 38) === '+ with 1-digit', 'add cats');
+  A(cat(1, 36, 47) === '− borrow' && cat(1, 52, 31) === '− no-borrow', 'sub cats'); // 83−47 borrows, 83−31 doesn't
+  for (let i = 0; i < 5000; i++) { const p = gen(); A(Number.isInteger(p.ans) && p.ans >= 2 && p.ans <= 1200, 'range ' + p.s); }
+  const d = { streak: 2, fails: 0 }; grade(d, false); A(d.streak === 0 && d.fails === 1, 'grade fail resets');
+  console.log('self-check done');
+}
+
+go('home'); pull();
+</script>
+</body>
+</html>
