@@ -2,12 +2,13 @@
 
 A single static file, `index.html`, with no build step. Everything runs in the browser: chess.js and Stockfish load from CDNs, and the app reads from the Chess.com public API and the Lichess puzzle API (both allow cross-origin requests).
 
-## Deploy (GitHub Pages)
-1. Create a public repo, add `index.html`, and push.
-2. Repo → Settings → Pages → Deploy from branch `main` / root.
-3. In Google Sites: Insert → Embed → **By URL** → paste the Pages URL. Make the embed box tall (about 2000px) so the iframe doesn't scroll. The app has no fixed heights and grows with its content.
+## Deploy (Google Sites, no external host)
+1. Open the site in Google Sites → Insert → Embed → **Embed code** tab.
+2. Paste the whole of `index.html` → Next → Insert.
+3. Drag the embed box to full width and about 2000px tall so it doesn't scroll inside, then Publish.
 
-Netlify/Vercel work too: drag and drop the folder.
+To update the app, edit the embed and paste the new `index.html` over the old code.
+It still loads chess.js (cdn.jsdelivr.net) and Stockfish (cdnjs.cloudflare.com), and calls api.chess.com and lichess.org, so a network that blocks any of those breaks that part.
 
 ## Cross-device sync (optional, Supabase free tier)
 Run this in the Supabase SQL editor:
