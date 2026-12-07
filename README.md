@@ -26,7 +26,7 @@ In the app's Settings, enter the project URL, the anon key and a sync key. Gener
 
 ## What enforces "unforgiving"
 - **Coach:** any move that loses more than 1.0 pawn (0.5 once you reach 1400) stops the game. The engine plays out the refutation, and you can't continue until you find a move that holds. Every halted position goes into the drill queue.
-- **Drills:** come from blunders in your Chess.com games, coach halts and missed puzzles. A drill retires after 3 clean solves in a row, spaced 10 min / 1 day / 3 days, and any miss resets it. While drills are due, skill-tree modules and coach games stay locked.
+- **Drills:** come from blunders in your Chess.com games, coach halts and missed puzzles. A drill retires after 3 clean solves in a row, spaced 10 min / 1 day / 3 days, and any miss resets it. Only the first solve shows your original position; the next two are a fresh puzzle with the same motif, or the same position with colors swapped or mirrored, so you learn the idea instead of the squares. While drills are due, skill-tree modules and coach games stay locked.
 - **Zetamac gates:** a fixed count in a fixed time with zero typos. Failing a gate locks retries until you finish a weakness sprint, which draws 70% of its problems from your slowest 20% of problem types. At 100 or more, gate times shrink 15% and sprints drop to 30s.
 - **Completion:** 1500+ verified on Chess.com and 120+ on the standard test, each on 3 separate days.
 

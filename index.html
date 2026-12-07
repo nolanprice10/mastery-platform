@@ -14,7 +14,7 @@ main>section:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,mi
 main>section>.card{margin:0}
 main>section>.card:only-child{width:100%;max-width:900px;justify-self:center;align-self:start}
 nav{display:flex;gap:6px;margin-bottom:12px}
-nav button{flex:1}
+nav button{flex:1;min-width:0;padding:10px 4px;overflow:hidden;text-overflow:ellipsis}
 button{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;cursor:pointer}
 button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
 button.on{border-color:var(--ac);color:var(--ac)}
@@ -33,15 +33,66 @@ label{display:block;margin:8px 0 2px;font-size:14px;color:var(--mut)}
 .zin{font-size:32px;text-align:center}
 .big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
 table{width:100%;border-collapse:collapse;font-size:14px} td,th{padding:4px;border-bottom:1px solid var(--line);text-align:left}
-.board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:min(100%,640px,calc(100vh - 250px));min-width:280px;aspect-ratio:1;margin:8px auto;border-radius:6px;overflow:hidden}
-.sq{border:0;border-radius:0;padding:0;min-width:0;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:min(9.5vw,60px);line-height:1;position:relative}
-.lt{background:#eed9b5}.dk{background:#b58863}
-.last{box-shadow:inset 0 0 0 100px rgba(245,215,66,.45)}
-.sel{box-shadow:inset 0 0 0 4px var(--ac)}
-.tgt::after{content:"";width:28%;height:28%;border-radius:50%;background:rgba(0,0,0,.25);position:absolute}
-.pc{pointer-events:none;font-variant-emoji:text}
-.pc.w{color:#fff;text-shadow:0 0 1px #000,0 0 1px #000,0 0 2px #000}
-.pc.b{color:#151515}
+button:not(.sq){transition:transform .08s,background .15s,border-color .15s,box-shadow .12s}
+button:not(.sq):not(:disabled):hover{border-color:#3d4556;background:#1f232c}
+button:not(.sq):not(:disabled):active{transform:scale(.97)}
+button.pri{box-shadow:0 4px 0 #2b5bc0}
+button.pri:not(:disabled):hover{background:#5d97ff;border-color:#5d97ff}
+button.pri:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #2b5bc0}
+nav button.on{background:#1c2433;box-shadow:inset 0 -3px 0 var(--ac)}
+/* board: green theme, SVG pieces, drag, slide animation */
+.bwrap{display:flex;gap:6px;justify-content:center;margin:8px auto}
+.board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:min(100%,640px,100vh - 250px);min-width:280px;aspect-ratio:1;border-radius:4px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+.ev-on .board{width:min(100% - 24px,640px,100vh - 250px)}
+.board.shake{animation:shake .35s}
+.sq{border:0;border-radius:0;padding:0;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;font-size:min(9.5vw,60px);line-height:1;position:relative;cursor:pointer}
+.lt{background:#ebecd0}.dk{background:#739552}
+.lt.last,.lt.sel{background:#f5f682}.dk.last,.dk.sel{background:#b9ca43}
+.chk{background-image:radial-gradient(circle,#ff2020 0,#e0101088 40%,transparent 72%)}
+.tgt::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:rgba(0,0,0,.15);pointer-events:none}
+.cap::after{content:"";position:absolute;inset:3%;border-radius:50%;border:min(1.3vw,7px) solid rgba(0,0,0,.15);pointer-events:none}
+.hov{box-shadow:inset 0 0 0 max(3px,.5vw) rgba(255,255,255,.75)}
+.sq.lift{z-index:4}
+.pc{width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none;position:relative;z-index:1}
+.pc img{width:100%;height:100%;display:block}
+.pc.anim{transition:transform .17s cubic-bezier(.3,.7,.4,1)}
+.pc.drag{z-index:20;filter:drop-shadow(0 8px 8px rgba(0,0,0,.35));cursor:grabbing}
+.g{font-variant-emoji:text}.g.w{color:#fff;text-shadow:0 0 1px #000,0 0 1px #000,0 0 2px #000}.g.b{color:#151515}
+.co{position:absolute;font-size:max(9px,min(2.4vw,13px));font-weight:700;line-height:1;pointer-events:none}
+.co.r{top:4%;left:5%}.co.f{bottom:4%;right:6%}.lt .co{color:#739552}.dk .co{color:#ebecd0}
+.badge{position:absolute;top:-8%;right:-8%;width:40%;height:40%;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font:800 max(10px,min(3vw,20px))/1 system-ui;z-index:6;box-shadow:0 2px 5px rgba(0,0,0,.45);animation:pop .35s cubic-bezier(.3,1.7,.5,1) both;pointer-events:none}
+.badge.ok{background:#81b64c}.badge.bad{background:#fa412d}.badge.best{background:#5c8bb0}
+.fl-ok::before,.fl-bad::before{content:"";position:absolute;inset:0;animation:fade 1s forwards;pointer-events:none}
+.fl-ok::before{background:rgba(129,182,76,.6)}.fl-bad::before{background:rgba(250,65,45,.6)}
+.eval{width:18px;border-radius:4px;overflow:hidden;background:#403d39;display:flex;flex-direction:column;justify-content:flex-end;position:relative}
+.eval.flip{justify-content:flex-start}
+.eval i{display:block;background:#f0f0f0;height:50%;transition:height .7s cubic-bezier(.2,.8,.2,1)}
+.eval b{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:9px;color:#777;mix-blend-mode:difference}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;background:#232836;font-weight:700;font-size:14px}
+.chip:empty{display:none}
+/* zetamac */
+.tbar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0}
+.tbar i{display:block;height:100%;background:var(--ok);transition:width 1s linear,background .3s}
+.tbar.low i{background:var(--bad)}.tbar.low{animation:pulse .5s infinite}
+.prob.pop{animation:pin .15s ease-out}
+.zin{transition:border-color .1s,box-shadow .1s}
+.zin.good{border-color:var(--ok);box-shadow:0 0 0 4px #2fbf7140}
+.zin.badin{border-color:var(--bad);animation:shake .3s}
+.bump{display:inline-block;animation:bump .2s}
+.confetti{position:fixed;top:-20px;width:8px;height:14px;z-index:99;pointer-events:none;animation:fall 1.9s cubic-bezier(.3,.6,.6,1) forwards}
+main>section:not([hidden])>.card{animation:up .35s cubic-bezier(.2,.8,.2,1) both}
+main>section>.card:nth-child(2){animation-delay:.05s}main>section>.card:nth-child(3){animation-delay:.1s}main>section>.card:nth-child(n+4){animation-delay:.15s}
+.bar i{animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes up{from{opacity:0;transform:translateY(14px)}}
+@keyframes grow{from{width:0}}
+@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+@keyframes pop{from{transform:scale(0)}}
+@keyframes fade{to{opacity:0}}
+@keyframes pin{from{transform:scale(.8);opacity:.2}}
+@keyframes bump{50%{transform:scale(1.3)}}
+@keyframes pulse{50%{opacity:.5}}
+@keyframes fall{to{transform:translate(var(--dx),110vh) rotate(var(--r))}}
+@media (prefers-reduced-motion:reduce){*,::before{animation:none!important;transition:none!important}}
 #msg{min-height:1.5em;text-align:center}
 .lesson{display:block;width:100%;text-align:left;margin:6px 0}
 .tip{background:#1f2633;border-left:3px solid var(--ac);padding:8px 10px;border-radius:8px;margin:8px 0}
@@ -72,13 +123,13 @@ import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.0.0/+esm';
 const today = () => new Date().toLocaleDateString('en-CA');
 const fresh = () => ({ v: 1, updated: 0, days: {}, learn: {},
   zm: { runs: [], cat: {}, hits: [], tier: 0, walked: {}, mustSprint: false, sprints: {} },
-  ch: { rating: null, hist: [], hits: [], drills: [], analyzed: [], diag: null, pz: null, place: null, tree: 0, themes: {}, halts: {} } });
+  ch: { rating: null, hist: [], hits: [], drills: [], analyzed: [], diag: null, pz: null, place: null, tree: 0, themes: {}, halts: {}, seen: [] } });
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 // merge one level deep so saves from older versions pick up new fields
 const load = d => { const f = fresh(), s = Object.assign(f, d || {}); s.zm = Object.assign(fresh().zm, d?.zm); s.ch = Object.assign(fresh().ch, d?.ch); return s; };
 let S = load(store.get('amp_state'));
-let CFG = store.get('amp_cfg') || { chess: '', syncKey: '', sbUrl: '', sbKey: '' };
+let CFG = store.get('amp_cfg') || { chess: '', syncKey: '', sbUrl: '', sbKey: '', sound: true, haptic: true };
 let pushT;
 function save(activity = true) {
   if (activity) S.days[today()] = 1;
@@ -156,36 +207,51 @@ const LESSONS = [
 ];
 
 function zRun({ title, secs, next, count = 0, maxErr = Infinity, onEnd }) {
-  const tok = ++run, start = performance.now(); let score = 0, errs = 0, p, t0, typo, left = secs;
-  $('#zm').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(title)}</b>
-    <span class="big" id="zt">${secs}s</span><span class="big" id="zs">0${count ? '/' + count : ''}</span></div>
+  const tok = ++run, start = performance.now(), pace = count ? count / secs : 1; let score = 0, errs = 0, combo = 0, p, t0, typo, left = secs;
+  $('#zm').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(title)}</b><span class="big" id="zt">${secs}s</span></div>
+    <div class="tbar" id="zbar"><i style="width:100%"></i></div>
+    <div class="row" style="justify-content:space-between"><span class="big" id="zs">0${count ? '/' + count : ''}</span><span class="chip" id="zc"></span><span class="chip" id="zpace"></span></div>
     <div class="prob" id="zp"></div><input class="zin" id="zi" inputmode="numeric" autocomplete="off" aria-label="answer">
     <p class="mut" id="ze"></p><button id="zq">Quit</button></div>`;
   const inp = $('#zi'); inp.focus();
-  const nextP = () => { p = next(); typo = false; t0 = performance.now(); $('#zp').textContent = p.s; inp.value = ''; };
+  const nextP = () => { p = next(); typo = false; t0 = performance.now(); $('#zp').textContent = p.s; again($('#zp'), 'pop'); inp.value = ''; inp.classList.remove('badin'); };
   const end = () => { if (tok !== run) return; run++; clearInterval(iv); onEnd({ score, errs, ok: count ? score >= count && errs <= maxErr : true, ms: (performance.now() - start) / Math.max(1, score) }); };
   inp.oninput = () => {
     const v = inp.value.trim(), a = String(p.ans);
     if (v === a) { // auto-submit, no Enter
       const ms = performance.now() - t0, t = S.zm.cat[p.cat] ||= { n: 0, ema: 0, err: 0 };
       t.ema = t.n ? t.ema * .8 + ms * .2 : ms; t.n++; if (typo) t.err++;
-      score++; $('#zs').textContent = score + (count ? '/' + count : '');
+      score++; combo++; feel('key', combo);
+      $('#zs').innerHTML = `<span class="bump">${score}</span>${count ? '/' + count : ''}`;
+      $('#zc').textContent = combo >= 5 ? `🔥 ${combo}` : '';
+      inp.classList.add('good'); setTimeout(() => inp.classList.remove('good'), 120);
       if (count && score >= count) return end();
       nextP();
     } else if (v && !a.startsWith(v) && !typo) {
-      typo = true; errs++; $('#ze').innerHTML = `<span class="bad">Typos: ${errs}</span>`;
+      typo = true; errs++; combo = 0; feel('typo'); again(inp, 'badin'); $('#zc').textContent = '';
+      $('#ze').innerHTML = `<span class="bad">Typos: ${errs}</span>`;
       if (errs > maxErr) end();
     }
   };
   $('#zq').onclick = () => { run++; clearInterval(iv); zHome(); };
-  const iv = setInterval(() => { if (tok !== run) return clearInterval(iv); $('#zt').textContent = --left + 's'; if (left <= 0) end(); }, 1000);
+  const iv = setInterval(() => {
+    if (tok !== run) return clearInterval(iv);
+    $('#zt').textContent = --left + 's'; $('#zbar i').style.width = (left / secs * 100) + '%';
+    if (left <= 10) $('#zbar').classList.add('low');
+    if (left <= 5 && left > 0) feel('tick');
+    const d = Math.round(score - (secs - left) * pace), pc = $('#zpace'); // ahead of / behind the pace you need
+    pc.textContent = `${d >= 0 ? '+' : ''}${d} ${count ? 'vs gate pace' : 'vs 120 pace'}`; pc.className = 'chip ' + (d >= 0 ? 'ok' : 'bad');
+    if (left <= 0) end();
+  }, 1000);
   nextP();
 }
 
-function zResult(html, back = zHome) { $('#zm').innerHTML = `<div class="card">${html}<p><button class="pri" id="zb">Back</button></p></div>`; $('#zb').onclick = back; save(); }
+function zResult(html, back = zHome) { $('#zm').innerHTML = `<div class="card">${html}<p><button class="pri" id="zb">Back</button></p></div>`; $('#zb').onclick = back; countUp($('#zm')); save(); }
 const zDiag = () => zRun({ title: '120s standard test', secs: 120, next: gen, onEnd: ({ score }) => {
-  S.zm.runs.push({ d: today(), score }); if (score >= 120) addHit(S.zm.hits);
-  zResult(`<h2>Score ${score}</h2><p>${(score / 2).toFixed(1)} per minute · target 120 (1.0 s/problem incl. typing). ${score >= 120 ? '<span class="ok">Target hit today.</span>' : `<span class="bad">${120 - score} short.</span>`}</p>`);
+  const prev = zBest(); S.zm.runs.push({ d: today(), score }); if (score >= 120) addHit(S.zm.hits);
+  zResult(`<h2>Score <span class="big" data-count="${score}">0</span></h2>${prev && score > prev ? `<p class="ok"><b>🎉 New personal best</b> (was ${prev})</p>` : ''}
+    <p>${(score / 2).toFixed(1)} per minute · target 120 (1.0 s/problem incl. typing). ${score >= 120 ? '<span class="ok">Target hit today.</span>' : `<span class="bad">${120 - score} short.</span>`}</p>`);
+  if (score > prev) celebrate(); else feel('ok');
 } });
 const zSprint = () => { const secs = hard().zm ? 30 : 60; zRun({ title: `${secs}s weakness sprint`, secs, next: genWeighted, onEnd: ({ score }) => {
   S.zm.sprints[today()] = (S.zm.sprints[today()] || 0) + 1; S.zm.mustSprint = false;
@@ -200,14 +266,14 @@ function zWalk(L, done) {
     const [q, a] = L.steps[k];
     $('#zm').innerHTML = `<div class="card"><h2>${esc(L.name)}${L.ex ? ': ' + esc(L.ex) : ''}</h2>${L.tip ? `<p>${esc(L.tip)}</p>` : ''}<p class="mut">Step ${k + 1}/${L.steps.length}</p><p>${esc(q)} = ?</p>
       <input class="zin" id="wi" inputmode="numeric" autocomplete="off" aria-label="step answer"></div>`;
-    const w = $('#wi'); w.focus(); w.oninput = () => { if (w.value.trim() === String(a)) { k++; step(); } };
+    const w = $('#wi'); w.focus(); w.oninput = () => { if (w.value.trim() === String(a)) { feel('ok'); k++; step(); } else if (!String(a).startsWith(w.value.trim())) { feel('typo'); again(w, 'badin'); } };
   };
   step();
 }
 function zGate(i) {
   const g = LESSONS[i].gate, secs = Math.round(g.secs * (hard().zm ? .85 : 1));
   zRun({ title: `Gate: ${g.n} ${g.label} in ${secs}s, zero typos`, secs, count: g.n, maxErr: 0, next: () => genWhere(g.pred), onEnd: ({ score, errs, ok }) => {
-    if (ok) S.zm.tier = Math.max(S.zm.tier, i + 1); else S.zm.mustSprint = true;
+    if (ok) { S.zm.tier = Math.max(S.zm.tier, i + 1); celebrate(); } else { S.zm.mustSprint = true; feel('bad'); }
     zResult(ok ? `<h2 class="ok">Gate passed</h2><p>Next tier unlocked.</p>`
       : `<h2 class="bad">Gate failed</h2><p>${score}/${g.n}, ${errs} typo(s). Gates are locked until you finish a weakness sprint.</p>`);
   } });
@@ -256,32 +322,143 @@ function sf(fen, { ms = 300, skill = 20 } = {}) {
   })).catch(e => { console.error(e); return { cp: 0, best: null, pv: [] }; });
 }
 
+// ---------- feel: synthesized sounds + vibration ----------
+let AC, NB;
+function ac() {
+  if (CFG.sound === false) return null;
+  try { AC ||= new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); return AC; } catch { return null; }
+}
+function tone(f, d, { type = 'sine', v = .12, at = 0, to } = {}) {
+  const a = ac(); if (!a) return; const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + .02);
+}
+function knock(v = .5, freq = 1500, at = 0) { // wooden piece-on-board thock: filtered noise burst + low body
+  const a = ac(); if (!a) return; const t = a.currentTime + at;
+  NB ||= (() => { const b = a.createBuffer(1, a.sampleRate * .05, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3; return b; })();
+  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = NB; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.2; g.gain.value = v;
+  s.connect(f).connect(g).connect(a.destination); s.start(t);
+  tone(freq / 9, .07, { v: v * .5, at });
+}
+const HAPT = { tap: 5, move: 10, capture: 22, castle: [10, 60, 10], check: [15, 50, 25], ok: [12, 40, 12], bad: [70, 50, 70], key: 7, typo: 40, tick: 4, win: [25, 50, 25, 50, 80] };
+const SND = {
+  tap: () => tone(900, .03, { v: .03, type: 'triangle' }),
+  move: () => knock(.6, 1700),
+  capture: () => { knock(.9, 1100); knock(.5, 2400, .02); },
+  castle: () => { knock(.6, 1700); knock(.6, 1500, .09); },
+  check: () => { knock(.7, 1500); tone(1320, .12, { v: .06, type: 'triangle', at: .03 }); },
+  ok: () => { tone(784, .12, { v: .1 }); tone(1175, .22, { v: .1, at: .09 }); },
+  bad: () => tone(220, .28, { type: 'sawtooth', v: .07, to: 110 }),
+  key: n => tone(520 + Math.min(n, 24) * 28, .07, { v: .08, type: 'triangle' }), // pitch climbs with your combo
+  typo: () => tone(140, .12, { type: 'square', v: .05 }),
+  tick: () => tone(1500, .025, { v: .05, type: 'square' }),
+  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, { v: .1, at: i * .09, type: 'triangle' })),
+};
+function feel(kind, n = 0) {
+  if (CFG.haptic !== false) try { navigator.vibrate?.(HAPT[kind]); } catch {}
+  SND[kind]?.(n);
+}
+const again = (e, c) => { if (!e) return; e.classList.remove(c); void e.offsetWidth; e.classList.add(c); };
+function celebrate() {
+  feel('win');
+  for (let i = 0; i < 60; i++) { const c = document.createElement('i'); c.className = 'confetti';
+    c.style.cssText = `left:${Math.random() * 100}vw;background:hsl(${R(0, 360)} 90% 60%);--dx:${R(-120, 120)}px;--r:${R(-720, 720)}deg;animation-delay:${Math.random() * .3}s`;
+    document.body.appendChild(c); setTimeout(() => c.remove(), 2500); }
+}
+const countUp = root => root.querySelectorAll('[data-count]').forEach(e => { const n = +e.dataset.count, t0 = performance.now();
+  const f = t => { const k = Math.min(1, (t - t0) / 700); e.textContent = Math.round(n * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+document.addEventListener('pointerdown', e => { const b = e.target.closest?.('button'); if (b && !b.disabled && !b.classList.contains('sq')) feel('tap'); });
+
 // ---------- board ----------
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+// cburnett pieces (CC BY-SA) from Lichess's CDN; falls back to text glyphs if that host is blocked
+const PIMG = (c, t) => `https://lichess1.org/assets/piece/cburnett/${c}${t.toUpperCase()}.svg`;
+let imgOk = true;
+for (const c of 'wb') for (const t of 'kqrbnp') { const i = new Image(); i.onerror = () => { imgOk = false; }; i.src = PIMG(c, t); }
 class Board {
-  constructor(el) { this.el = el; this.c = new Chess(); this.onMove = () => {}; this.locked = false;
-    el.onclick = e => { const b = e.target.closest('[data-sq]'); if (b) this.click(b.dataset.sq); }; }
-  set(fen, orient) { this.c = new Chess(fen); this.orient = orient || this.c.turn(); this.sel = null; this.last = null; this.draw(); }
-  play(uci) { const m = this.c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' }); this.last = [m.from, m.to]; this.sel = null; this.draw(); return m; }
-  click(sq) {
-    if (this.locked) return;
-    if (this.sel && this.sel !== sq) {
-      const m = this.c.moves({ square: this.sel, verbose: true }).find(m => m.to === sq);
-      if (m) { const before = this.c.fen(), uci = m.from + m.to + (m.promotion ? 'q' : ''); this.play(uci); return this.onMove(uci, before); }
-    }
-    const p = this.c.get(sq); this.sel = p && p.color === this.c.turn() ? sq : null; this.draw();
+  constructor(el) {
+    this.el = el; this.c = new Chess(); this.onMove = () => {}; this.locked = false;
+    el.onpointerdown = e => this.down(e);
+    el.onclick = e => { const b = e.target.closest('[data-sq]'); if (b && e.detail === 0) this.click(b.dataset.sq); }; // keyboard only; pointer handled in down()
   }
+  set(fen, orient, last) { this.c = new Chess(fen); this.orient = orient || this.c.turn(); this.sel = null; this.last = last || null; this.draw(); }
+  xy(sq) { const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1; return this.orient === 'w' ? [f, 7 - r] : [7 - f, r]; }
+  cell(sq) { return this.el.querySelector(`[data-sq="${sq}"]`); }
+  play(uci, anim = true) {
+    const m = this.c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
+    this.last = [m.from, m.to]; this.sel = null; this.draw();
+    const castle = /[kq]/.test(m.flags);
+    if (anim) { this.slide(m.from, m.to); if (castle) { const k = m.flags.includes('k'), r = m.to[1]; this.slide((k ? 'h' : 'a') + r, (k ? 'f' : 'd') + r); } }
+    feel(this.c.inCheck() ? 'check' : m.captured ? 'capture' : castle ? 'castle' : 'move');
+    return m;
+  }
+  slide(from, to) {
+    const pc = this.cell(to)?.querySelector('.pc'); if (!pc) return;
+    const [fx, fy] = this.xy(from), [tx, ty] = this.xy(to);
+    pc.parentElement.classList.add('lift');
+    pc.style.transform = `translate(${(fx - tx) * 100}%,${(fy - ty) * 100}%)`;
+    pc.getBoundingClientRect(); pc.classList.add('anim'); pc.style.transform = '';
+  }
+  tryMove(from, to, anim = true) {
+    const m = this.c.moves({ square: from, verbose: true }).find(m => m.to === to); if (!m) return false;
+    const before = this.c.fen(), uci = from + to + (m.promotion ? 'q' : '');
+    this.play(uci, anim); this.onMove(uci, before); return true;
+  }
+  click(sq) { // tap a piece, then tap where it goes
+    if (this.locked) return;
+    if (this.sel && this.sel !== sq && this.tryMove(this.sel, sq)) return;
+    const p = this.c.get(sq); this.sel = p && p.color === this.c.turn() && this.sel !== sq ? sq : null; this.draw();
+  }
+  at(ev) { const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-sq]'); return t && this.el.contains(t) ? t : null; }
+  down(e) { // drag and drop, with tap-tap as fallback
+    const sqEl = e.target.closest('[data-sq]'); if (!sqEl || this.locked || e.button > 0) return;
+    const sq = sqEl.dataset.sq, p = this.c.get(sq);
+    if (!p || p.color !== this.c.turn()) return this.click(sq);
+    e.preventDefault();
+    const was = this.sel === sq; this.sel = sq; this.draw();
+    const cell = this.cell(sq), pc = cell.querySelector('.pc'), r = cell.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let moved = false, hov = null;
+    const mv = ev => {
+      const dx = ev.clientX - cx, dy = ev.clientY - cy;
+      if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+      if (!moved) { moved = true; cell.classList.add('lift'); pc.classList.add('drag'); feel('tap'); }
+      pc.style.transform = `translate(${dx}px,${dy}px) scale(1.12)`;
+      const t = this.at(ev); if (t !== hov) { hov?.classList.remove('hov'); hov = t; hov?.classList.add('hov'); }
+    };
+    const up = ev => {
+      removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      hov?.classList.remove('hov');
+      const t = this.at(ev)?.dataset.sq;
+      if (moved && t && t !== sq && !this.locked && this.tryMove(sq, t, false)) return;
+      if (!moved && was) this.sel = null; // second tap on a selected piece deselects
+      this.draw();
+    };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  mark(sq, kind) { // chess.com-style verdict badge + flash on a square
+    const c = this.cell(sq); if (!c) return;
+    c.classList.add('lift', 'fl-' + kind);
+    c.insertAdjacentHTML('beforeend', `<span class="badge ${kind}">${{ ok: '✓', bad: '✗', best: '★' }[kind]}</span>`);
+  }
+  shake() { again(this.el, 'shake'); }
   draw() {
-    const F = 'abcdefgh', tg = this.sel ? this.c.moves({ square: this.sel, verbose: true }).map(m => m.to) : [];
+    const F = 'abcdefgh', mv = this.sel ? this.c.moves({ square: this.sel, verbose: true }) : [];
+    const chk = this.c.inCheck() && this.c.board().flat().find(p => p && p.type === 'k' && p.color === this.c.turn())?.square;
     let h = '';
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
-      const sq = (this.orient === 'w' ? F[f] : F[7 - f]) + (this.orient === 'w' ? 8 - r : r + 1), p = this.c.get(sq);
-      const cl = ['sq', (f + r) % 2 ? 'dk' : 'lt', sq === this.sel && 'sel', this.last?.includes(sq) && 'last', tg.includes(sq) && 'tgt'].filter(Boolean).join(' ');
-      h += `<button class="${cl}" data-sq="${sq}" aria-label="${sq}${p ? ' ' + (p.color === 'w' ? 'white ' : 'black ') + p.type : ''}">${p ? `<span class="pc ${p.color}">${GLYPH[p.type]}︎</span>` : ''}</button>`;
+      const sq = (this.orient === 'w' ? F[f] : F[7 - f]) + (this.orient === 'w' ? 8 - r : r + 1), p = this.c.get(sq), m = mv.find(x => x.to === sq);
+      const cl = ['sq', (f + r) % 2 ? 'dk' : 'lt', sq === this.sel && 'sel', this.last?.includes(sq) && 'last', sq === chk && 'chk',
+        m && (p || m.flags.includes('e') ? 'cap' : 'tgt')].filter(Boolean).join(' ');
+      const pc = p ? `<span class="pc">${imgOk ? `<img src="${PIMG(p.color, p.type)}" alt="" draggable="false">` : `<span class="g ${p.color}">${GLYPH[p.type]}︎</span>`}</span>` : '';
+      h += `<button class="${cl}" data-sq="${sq}" aria-label="${sq}${p ? ' ' + (p.color === 'w' ? 'white ' : 'black ') + p.type : ''}">${f === 0 ? `<span class="co r">${sq[1]}</span>` : ''}${r === 7 ? `<span class="co f">${sq[0]}</span>` : ''}${pc}</button>`;
     }
     this.el.innerHTML = h;
   }
 }
+const setEval = cpW => { const e = $('#ev'); if (!e) return; e.firstElementChild.style.height = (50 + 50 * Math.tanh(cpW / 500)) + '%';
+  e.lastElementChild.textContent = Math.abs(cpW) >= 1000 ? 'M' : (cpW / 100).toFixed(1); };
 const waitMove = b => new Promise(r => b.onMove = (uci, before) => r({ uci, before }));
 const say = (h) => { const m = $('#msg'); if (m) m.innerHTML = h; };
 const sanOf = (fen, uci) => { try { return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' }).san; } catch { return uci; } };
@@ -301,35 +478,72 @@ function grade(d, ok) { // 3 consecutive clean solves, spaced 10 min / 1 day / 3
 }
 // Solve a puzzle {fen, sol:[uci…]}. User plays sol[0], sol[2]…; opponent replies auto-play.
 async function solve(b, pz, { secs = 0, tok } = {}) {
-  b.set(pz.fen); const t0 = Date.now(); let i = 0, iv;
+  b.set(pz.fen, null, pz.last); const t0 = Date.now(); let i = 0, iv;
   const timeout = secs ? sleep(secs * 1000).then(() => ({ timeout: true })) : new Promise(() => {});
-  if (secs) { let l = secs; $('#tm').textContent = l + 's'; iv = setInterval(() => { $('#tm') && ($('#tm').textContent = --l + 's'); }, 1000); }
+  if (secs) { let l = secs; $('#tm').textContent = l + 's'; iv = setInterval(() => { const e = $('#tm'); if (!e) return; e.textContent = --l + 's'; if (l <= 5 && l > 0) { feel('tick'); again(e, 'bump'); } }, 1000); }
   try {
     while (i < pz.sol.length) {
       const mv = await Promise.race([waitMove(b), timeout]);
       if (tok !== run) return null;
-      if (mv.timeout) { b.locked = true; say(`<span class="bad">⏱ Out of time.</span> Best was ${sanOf(b.c.fen(), pz.sol[i])}.`); await sleep(1500); b.locked = false; return { ok: false }; }
+      if (mv.timeout) { b.locked = true; feel('bad'); b.shake(); say(`<span class="bad">⏱ Out of time.</span> Best was ${sanOf(b.c.fen(), pz.sol[i])}.`); await sleep(1500); b.locked = false; return { ok: false }; }
       let ok = mv.uci.slice(0, 4) === pz.sol[i].slice(0, 4) || b.c.isCheckmate();
       if (!ok && pz.sol.length === 1) { b.locked = true; say('Checking…'); ok = (await lossOf(mv.before, b.c.fen())) < 50; b.locked = false; }
       if (!ok) {
+        b.mark(mv.uci.slice(2, 4), 'bad'); b.shake(); feel('bad');
         await punish(b, b.c.fen(), `<span class="bad">✗ ${sanOf(mv.before, mv.uci)} fails.</span> Watch the refutation…`, tok);
-        b.set(mv.before); b.play(pz.sol[i]); say(`Correct was <b>${sanOf(mv.before, pz.sol[i])}</b>.`); await sleep(1600);
+        if (tok !== run) return null;
+        b.set(mv.before); b.play(pz.sol[i]); b.mark(pz.sol[i].slice(2, 4), 'best'); say(`Correct was <b>${sanOf(mv.before, pz.sol[i])}</b>.`); await sleep(1800);
         return { ok: false };
       }
+      b.mark(mv.uci.slice(2, 4), 'ok');
       i++;
       if (b.c.isCheckmate()) break;
-      if (i < pz.sol.length) { b.locked = true; await sleep(400); b.play(pz.sol[i]); b.locked = false; i++; }
+      if (i < pz.sol.length) { b.locked = true; await sleep(450); b.play(pz.sol[i]); b.locked = false; i++; }
     }
+    feel('ok');
     return { ok: true, ms: Date.now() - t0 };
   } finally { clearInterval(iv); }
+}
+
+// ---------- variety: the same idea in a new picture, so you learn patterns, not positions ----------
+const swapCase = s => s.replace(/[a-z]/gi, ch => ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase());
+const TF = {
+  flip: { name: 'colors swapped', sq: s => s[0] + (9 - s[1]),
+    fen: f => { const [b, t, c, ep, ...rest] = f.split(' '), cs = swapCase(c);
+      return [swapCase(b.split('/').reverse().join('/')), t === 'w' ? 'b' : 'w', [...'KQkq'].filter(x => cs.includes(x)).join('') || '-', ep === '-' ? '-' : TF.flip.sq(ep), ...rest].join(' '); } },
+  mirror: { name: 'mirrored left to right', sq: s => String.fromCharCode(201 - s.charCodeAt(0)) + s[1],
+    fen: f => { const [b, t, , ep, ...rest] = f.split(' ');
+      return [b.split('/').map(r => [...r].reverse().join('')).join('/'), t, '-', ep === '-' ? '-' : TF.mirror.sq(ep), ...rest].join(' '); } },
+};
+const GENERIC = new Set(['short', 'long', 'veryLong', 'oneMove', 'advantage', 'crushing', 'master', 'masterVsMaster', 'superGM', 'equality', 'middlegame', 'endgame', 'opening']);
+const themeName = t => THEME_NAME[t] || t.replace(/([A-Z]|\d+)/g, ' $1').replace(/^./, c => c.toUpperCase());
+const motifOf = d => d.themes?.find(t => THEME_NAME[t]) || d.themes?.find(t => !GENERIC.has(t));
+// Review 1 = your real position. Later reviews = a fresh puzzle with the same motif, or the same position
+// with colors swapped / mirrored, so a drill only retires once you can spot the idea anywhere.
+async function variant(d) {
+  if (!d.streak) return { ...d, ref: d, note: 'Your original position' };
+  const motif = motifOf(d);
+  if (motif) try { return { ...await lichess(S.ch.pz || 1200, motif), ref: d, note: `Same pattern (${themeName(motif)}), new position` }; } catch {}
+  for (const k of d.streak === 1 ? ['flip', 'mirror'] : ['mirror', 'flip']) {
+    const tf = TF[k], fen = tf.fen(d.fen), sol = d.sol.map(u => tf.sq(u.slice(0, 2)) + tf.sq(u.slice(2, 4)) + u.slice(4));
+    try { new Chess(fen).move({ from: sol[0].slice(0, 2), to: sol[0].slice(2, 4), promotion: sol[0][4] || 'q' });
+      return { ...d, fen, sol, last: null, ref: d, note: `Same position, ${tf.name}: find the idea, not the squares` }; } catch {}
+  }
+  return { ...d, ref: d };
 }
 
 // ---------- Lichess puzzles (placement + skill tree) ----------
 const DIFF = [['easiest', -600], ['easier', -300], ['normal', 0], ['harder', 300], ['hardest', 600]];
 async function lichess(est, angle) {
   const d = DIFF.reduce((a, x) => Math.abs(1500 + x[1] - est) < Math.abs(1500 + a[1] - est) ? x : a)[0];
-  const r = await j(`https://lichess.org/api/puzzle/next?difficulty=${d}${angle ? '&angle=' + angle : ''}`);
-  return { fen: r.puzzle.fen, sol: r.puzzle.solution, rating: r.puzzle.rating, src: 'lichess', themes: r.puzzle.themes };
+  S.ch.seen ||= [];
+  for (let k = 0; ; k++) { // never repeat a puzzle you've already seen
+    const r = await j(`https://lichess.org/api/puzzle/next?difficulty=${d}${angle ? '&angle=' + angle : ''}`), p = r.puzzle;
+    if (S.ch.seen.includes(p.id) && k < 4) continue;
+    S.ch.seen.push(p.id); if (S.ch.seen.length > 3000) S.ch.seen.splice(0, 500);
+    const lm = p.lastMove || r.game?.lastMove;
+    return { id: p.id, fen: p.fen, sol: p.solution, rating: p.rating, src: 'lichess', themes: p.themes, last: lm ? [lm.slice(0, 2), lm.slice(2, 4)] : null };
+  }
 }
 const eloUpd = (est, pr, won, k) => est + k * ((won ? 1 : 0) - 1 / (1 + 10 ** ((pr - est) / 400)));
 const TREE = [
@@ -339,28 +553,33 @@ const TREE = [
   { name: 'Rook & Pawn Endgames', angles: ['rookEndgame', 'pawnEndgame', 'endgame'] },
 ];
 
-function chStage(title, extra = '', tip = '') {
-  $('#ch').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(title)}</b><span class="big" id="tm"></span></div>
-    ${tip ? `<p class="tip">💡 ${esc(tip)}</p>` : ''}<div class="board" id="bd"></div><p id="msg"></p><div class="row" id="ctl">${extra}<button id="back">Back</button></div></div>`;
+function chStage(title, extra = '', tip = '', evalFor = null) {
+  $('#ch').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(title)}</b><span class="chip" id="stk"></span><span class="big" id="tm"></span></div>
+    ${tip ? `<p class="tip">💡 ${esc(tip)}</p>` : ''}<div class="bwrap${evalFor ? ' ev-on' : ''}">${evalFor ? `<div class="eval${evalFor === 'b' ? ' flip' : ''}" id="ev"><i></i><b>0.0</b></div>` : ''}<div class="board" id="bd"></div></div>
+    <p id="msg"></p><div class="row" id="ctl">${extra}<button id="back">Back</button></div></div>`;
   $('#back').onclick = chHome;
   return new Board($('#bd'));
 }
-async function series(title, n, getPz, { secs = 0, onEach, onDone, tip } = {}) {
-  const tok = ++run, b = chStage(title, '', tip); let wins = 0; const seen = {};
+async function series(title, n, getPz, { secs = 0, onEach, onDone, tip, reveal } = {}) {
+  const tok = ++run, b = chStage(title, '', tip); let wins = 0, streakN = 0; const seen = {};
   for (let k = 0; k < n; k++) {
     say(`Loading ${k + 1}/${n}…`); b.locked = true;
     let pz; try { pz = await getPz(k); } catch (e) { say(`<span class="bad">Couldn't load puzzle: ${esc(e.message)}</span>`); return; }
     if (tok !== run) return; b.locked = false;
-    say(`${k + 1}/${n} · ${pz.rating ? 'rated ' + pz.rating + ' · ' : ''}${b.c ? '' : ''}find the best move for ${new Chess(pz.fen).turn() === 'w' ? 'White' : 'Black'}`);
+    say(`${k + 1}/${n} · ${pz.note ? `<span class="warn">${esc(pz.note)}</span> · ` : ''}${pz.rating && !reveal ? 'rated ' + pz.rating + ' · ' : ''}<b>${new Chess(pz.fen).turn() === 'w' ? 'White' : 'Black'} to move</b>`);
     const r = await solve(b, pz, { secs, tok });
     if (!r) return;
-    if (r.ok) { wins++; say('<span class="ok">✓ Solved</span>'); await sleep(700); }
-    else if (pz.src === 'lichess') addDrill(pz);
+    if (r.ok) wins++; else if (pz.src === 'lichess' && !pz.ref) addDrill(pz);
     for (const th of pz.themes || []) { // learner model: every puzzle updates per-theme accuracy
       const t = S.ch.themes[th] ||= { n: 0, ok: 0 }; t.n++; if (r.ok) t.ok++;
       const s = seen[th] ||= [0, 0]; s[1]++; if (r.ok) s[0]++;
     }
-    onEach?.(pz, r.ok); save();
+    const pz0 = S.ch.pz; onEach?.(pz, r.ok); save();
+    const dlt = pz0 && S.ch.pz ? S.ch.pz - pz0 : 0, named = (pz.themes || []).filter(t => !GENERIC.has(t)).map(themeName);
+    streakN = r.ok ? streakN + 1 : 0; $('#stk').textContent = streakN >= 2 ? `🔥 ${streakN} in a row` : ''; again($('#stk'), 'bump');
+    say(`${r.ok ? '<span class="ok">✓ Solved</span>' : '<span class="bad">✗ Missed</span>'}${dlt ? ` · <b class="${dlt > 0 ? 'ok' : 'bad'}">${dlt > 0 ? '+' : ''}${dlt}</b> → ${S.ch.pz}` : ''}${reveal && named.length ? `<br>That was: <b>${esc(named.join(', '))}</b>` : ''}`);
+    await sleep(reveal ? 2200 : r.ok ? 900 : 600);
+    if (tok !== run) return;
   }
   onDone?.(wins);
   const named = Object.entries(seen).filter(([k]) => THEME_NAME[k]).map(([k, [o, t]]) => `${THEME_NAME[k]} ${o}/${t}`);
@@ -378,33 +597,52 @@ const modGate = () => { const m = TREE[S.ch.tree % TREE.length], secs = hard().c
     onDone: w => { const ok = w >= 9; if (ok) S.ch.tree++; save();
       say(ok ? `<span class="ok">Gate passed (${w}/10). Next: ${TREE[S.ch.tree % TREE.length].name}.</span>` : `<span class="bad">Gate failed (${w}/10). Misses were added to your drill queue.</span>`); } }); };
 const drills = () => { const list = due();
-  series(`Due drills (${list.length})`, list.length, k => list[k], { onEach: (d, ok) => grade(d, ok),
-    onDone: w => say(`${w}/${list.length} clean. ${due().length ? '<span class="bad">Failures are due again now.</span>' : '<span class="ok">Queue clear.</span>'}`) }); };
+  series(`Due drills (${list.length})`, list.length, k => variant(list[k]), { onEach: (d, ok) => grade(d.ref, ok),
+    onDone: w => say(`${w}/${list.length} clean. ${due().length ? '<span class="bad">Failures are due again now.</span>' : '<span class="ok">Queue clear.</span>'} A drill retires after you solve it in 3 different forms.`) }); };
+// Real games don't announce the theme: mixed puzzles (some with only a quiet or defensive answer), theme revealed after.
+const realScan = () => series('Real-game scan: theme hidden', 10, () => lichess(S.ch.pz || 1200, pick(['mix', 'mix', 'mix', 'quietMove', 'defensiveMove', 'equality'])), { reveal: true,
+  tip: 'Nobody tells you the theme in a game. Scan checks, captures and threats for both sides first. Sometimes the best move is quiet.',
+  onEach: (pz, ok) => { S.ch.pz = Math.round(eloUpd(S.ch.pz || 1200, pz.rating, ok, 24)); },
+  onDone: w => { if (w >= 8) celebrate(); say(`<b>${w}/10</b> found with no theme given.`); } });
+async function coachRandom() { // play out a real position from a Lichess game instead of the same opening every time
+  const tok = ++run; $('#ch').innerHTML = `<div class="card"><p>Finding a position at your level…</p></div>`;
+  try { const pz = await lichess(S.ch.pz || 1200, 'mix'); if (tok === run) coach(new Chess(pz.fen).turn(), pz.fen, pz.last); }
+  catch (e) { $('#ch').innerHTML = `<div class="card"><p class="bad">${esc(e.message)}</p><button id="back">Back</button></div>`; $('#back').onclick = chHome; }
+}
 
 // ---------- coach mode ----------
-async function coach(color) {
-  const tok = ++run, b = chStage(`Coach game (you: ${color === 'w' ? 'White' : 'Black'})`), thr = hard().ch ? 50 : 100;
+async function coach(color, startFen, last) {
+  const tok = ++run, thr = hard().ch ? 50 : 100;
+  const b = chStage(`${startFen ? 'Real position' : 'Coach game'} (you: ${color === 'w' ? 'White' : 'Black'})`, '', startFen ? 'A position from a real game. No theme, no hints: play it like your own game.' : '', color);
   const skill = Math.max(0, Math.min(20, Math.round(((elo() || 1000) - 800) / 80)));
-  b.set(new Chess().fen(), color);
+  b.set(startFen || new Chess().fen(), color, last);
+  let clean = 0;
   while (!b.c.isGameOver()) {
     if (tok !== run) return;
-    if (b.c.turn() !== color) { b.locked = true; say('Engine thinking…'); const r = await sf(b.c.fen(), { ms: 300, skill }); if (tok !== run) return; b.play(r.best); continue; }
-    const before = b.c.fen(); b.locked = true; say('…'); const ev = await sf(before, { ms: 600 }); b.locked = false; say('Your move.');
+    if (b.c.turn() !== color) { b.locked = true; say('Engine thinking…'); const r = await sf(b.c.fen(), { ms: 300, skill }); if (tok !== run) return; await sleep(150); b.play(r.best); continue; }
+    const before = b.c.fen(); b.locked = true; say('…'); const ev = await sf(before, { ms: 600 }); b.locked = false;
+    setEval(color === 'w' ? ev.cp : -ev.cp);
+    $('#stk').textContent = clean >= 3 ? `🛡 ${clean} sound moves` : '';
+    say('Your move.');
     for (let tries = 0; ; tries++) {
       const { uci } = await waitMove(b); if (tok !== run) return;
       b.locked = true; say('Checking…');
-      const after = b.c.fen(), loss = ev.cp + (await sf(after, { ms: 600 })).cp; b.locked = false;
-      if (loss <= thr) break;
+      const after = b.c.fen(), ea = (await sf(after, { ms: 600 })).cp, loss = ev.cp + ea; b.locked = false;
+      setEval(color === 'w' ? -ea : ea);
+      if (loss <= thr) { clean++; if (loss <= 15) b.mark(uci.slice(2, 4), 'best'); break; }
+      clean = 0; b.mark(uci.slice(2, 4), 'bad'); b.shake(); feel('bad');
       const ph = phase(new Chess(before), (+before.split(' ')[5] - 1) * 2);
       S.ch.halts[ph] = (S.ch.halts[ph] || 0) + 1;
       addDrill({ fen: before, sol: [ev.best], src: 'coach' }); save();
       await punish(b, after, `<span class="bad">✗ HALT: ${sanOf(before, uci)} drops ${(loss / 100).toFixed(1)} pawns.</span> Engine punishes…`, tok);
       if (tok !== run) return;
-      b.set(before, color);
+      b.set(before, color); setEval(color === 'w' ? ev.cp : -ev.cp);
       say(`Find a move losing ≤ ${thr / 100} pawn.${tries >= 1 && !hard().ch ? ` Hint: move the piece on <b>${ev.best.slice(0, 2)}</b>.` : ''}`);
     }
   }
-  say(`Game over: ${b.c.isCheckmate() ? (b.c.turn() === color ? 'you were mated' : 'you won') : 'draw'}.`); save();
+  const won = b.c.isCheckmate() && b.c.turn() !== color;
+  if (won) celebrate(); else feel(b.c.isCheckmate() ? 'bad' : 'ok');
+  say(`Game over: ${b.c.isCheckmate() ? (won ? 'you won' : 'you were mated') : 'draw'}.`); save();
 }
 
 // ---------- Chess.com ----------
@@ -475,13 +713,15 @@ function chHome() {
       <button id="mg" ${nd || S.ch.place == null ? 'disabled' : ''}>Gate test</button></div></div>
     <div class="card"><h2>Punishing coach</h2><p class="mut">Play the engine. Any move dropping > ${hard().ch ? 0.5 : 1.0} pawn halts the game until you find a sound move.</p>
       <div class="row"><button id="cw" ${nd ? 'disabled' : ''}>Play White</button><button id="cb" ${nd ? 'disabled' : ''}>Play Black</button></div></div>
+    <div class="card"><h2>Train for real games</h2><p class="mut">Memorized positions don't transfer. These are always new, and nobody tells you the theme.</p>
+      <div class="row"><button class="pri" id="rs">Real-game scan (10)</button><button id="cr" ${nd ? 'disabled' : ''}>Play from a random position</button></div></div>
     ${D ? `<div class="card"><h2>Diagnostic (${D.games} games)</h2><p>Avg loss ${Math.round(D.loss / Math.max(1, D.moves))} cp/move · ${(D.blunders / Math.max(1, D.games)).toFixed(1)} blunders/game</p>
       <p>Blunders by phase: ${Object.entries(D.phase).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none'}</p>
       ${leaks.length ? `<h3>Opening leaks (avg cp lost/move)</h3><table>${leaks.map(([k, o]) => `<tr><td>${esc(k)}</td><td>${Math.round(o.loss / o.n)}</td><td>${o.games} g</td></tr>`).join('')}</table>` : ''}</div>` : ''}`;
   const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
   on('sync', () => syncRating().then(chHome).catch(e => alert(e.message)));
   on('an', () => analyze(10)); on('dr', drills); on('pl', placement); on('mp', modPractice); on('mg', modGate);
-  on('cw', () => coach('w')); on('cb', () => coach('b'));
+  on('cw', () => coach('w')); on('cb', () => coach('b')); on('rs', realScan); on('cr', coachRandom);
 }
 
 // ---------- learning: lesson library + learner model ----------
@@ -573,7 +813,8 @@ function runTrick(L) {
   }));
 }
 function runChLesson(L) {
-  go('ch', () => series(`${L.name}: apply it`, 6, () => lichess(S.ch.pz || 1200, L.angle), { tip: L.tip,
+  // 4 on the theme, then 2 mixed: can you still spot it when nobody says "fork"?
+  go('ch', () => series(`${L.name}: apply it`, 6, async k => k < 4 ? lichess(S.ch.pz || 1200, L.angle) : { ...await lichess(S.ch.pz || 1200, 'mix'), note: 'Mixed: theme hidden, like a real game' }, { tip: L.tip,
     onEach: (pz, ok) => { S.ch.pz = Math.round(eloUpd(S.ch.pz || 1200, pz.rating, ok, 24)); },
     onDone: w => { const rec = S.learn[L.id] ||= { runs: 0 }; rec.runs++; rec.d = today(); rec.last = w / 6; save(); say(`<b>${w}/6 solved.</b>`); } }));
 }
@@ -634,10 +875,12 @@ function settings() {
     <label for="sk">Sync key</label><input id="sk" value="${esc(CFG.syncKey)}" autocomplete="off">
     <label for="su">Supabase URL</label><input id="su" value="${esc(CFG.sbUrl)}" placeholder="https://xxxx.supabase.co" autocomplete="off">
     <label for="sa">Supabase anon key</label><input id="sa" value="${esc(CFG.sbKey)}" autocomplete="off">
+    <h3>Feel</h3><label><input type="checkbox" id="so" style="width:auto" ${CFG.sound !== false ? 'checked' : ''}> Sounds</label>
+    <label><input type="checkbox" id="ha" style="width:auto" ${CFG.haptic !== false ? 'checked' : ''}> Vibration (Android phones)</label>
     <p class="row"><button class="pri" id="ss">Save</button><button id="sg">Generate sync key</button></p><p id="sm" class="mut"></p></div>`;
   $('#sg').onclick = () => { $('#sk').value = crypto.randomUUID(); };
   $('#ss').onclick = async () => {
-    CFG = { chess: $('#cu').value.trim(), syncKey: $('#sk').value.trim(), sbUrl: $('#su').value.trim().replace(/\/$/, ''), sbKey: $('#sa').value.trim() };
+    CFG = { chess: $('#cu').value.trim(), syncKey: $('#sk').value.trim(), sbUrl: $('#su').value.trim().replace(/\/$/, ''), sbKey: $('#sa').value.trim(), sound: $('#so').checked, haptic: $('#ha').checked };
     store.set('amp_cfg', CFG); $('#sm').textContent = 'Saved.'; await pull(); push();
   };
 }
@@ -661,6 +904,11 @@ if (location.hash === '#test') {
   const d = { streak: 2, fails: 0 }; grade(d, false); A(d.streak === 0 && d.fails === 1, 'grade fail resets');
   for (const T of TRICKS) for (let i = 0; i < 50; i++) { const p = T.gen(); A(T.cats.includes(p.cat), `${T.id} made ${p.cat}`); }
   A(recommend().every(r => r.need >= 0 && r.need <= 1), 'need in [0,1]');
+  const F0 = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
+  A(TF.flip.fen(TF.flip.fen(F0)) === F0, 'flip twice = same');
+  A(TF.flip.fen(new Chess().fen()) === new Chess().fen().replace(' w ', ' b '), 'flip start');
+  A(TF.mirror.fen(TF.mirror.fen(F0)) === F0.replace('KQkq', '-'), 'mirror twice = same');
+  A(TF.flip.sq('e2') === 'e7' && TF.mirror.sq('a1') === 'h1', 'square maps');
   console.log('self-check done');
 }
 
