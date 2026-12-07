@@ -92,6 +92,29 @@ main>section>.card:nth-child(2){animation-delay:.05s}main>section>.card:nth-chil
 @keyframes bump{50%{transform:scale(1.3)}}
 @keyframes pulse{50%{opacity:.5}}
 @keyframes fall{to{transform:translate(var(--dx),110vh) rotate(var(--r))}}
+.hero{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:20px 36px;align-items:center;justify-content:space-around;background:linear-gradient(135deg,#1d2638,#181b22 65%)}
+.streak{display:flex;align-items:center;gap:14px}
+.flame{font-size:52px;animation:flick 1.8s ease-in-out infinite}
+@keyframes flick{50%{transform:scale(1.08) rotate(-4deg)}}
+.wk{display:flex;gap:5px;margin-top:6px}
+.wk i{width:24px;height:24px;border-radius:7px;background:#262b36;display:flex;align-items:center;justify-content:center;font:700 11px system-ui;font-style:normal;color:var(--mut)}
+.wk i.on{background:#f5a623;color:#1a1a1a;animation:pop .4s cubic-bezier(.3,1.7,.5,1) both}
+.ring{display:flex;align-items:center;gap:14px}
+.rw{position:relative;width:120px;height:120px}
+.rw svg{width:100%;height:100%;transform:rotate(-90deg)}
+.rt{fill:none;stroke:#2a2f3a;stroke-width:10}
+.rv{fill:none;stroke-width:10;stroke-linecap:round;animation:ring 1.3s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ring{from{stroke-dashoffset:var(--c)}}
+.rl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.rl b{font-size:28px;font-variant-numeric:tabular-nums}.rl span{font-size:13px;color:var(--mut)}
+.plan button{display:flex;gap:10px;align-items:center}
+.ic{width:30px;height:30px;flex:none;border-radius:8px;background:#232a38;display:flex;align-items:center;justify-content:center}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button.tile{text-align:left;padding:14px;border:0;border-radius:12px;min-height:96px;background:linear-gradient(140deg,var(--t),#181b22 130%);box-shadow:0 4px 0 #0008}
+button.tile:not(:disabled):hover{background:linear-gradient(140deg,var(--t),#181b22 130%);filter:brightness(1.12);transform:translateY(-2px)}
+button.tile:not(:disabled):active{transform:translateY(2px);box-shadow:0 1px 0 #0008}
+.tile .e{font-size:26px;display:block;margin-bottom:4px}.tile .mut{color:#ffffffb0}
+main{min-height:100vh}
 @media (prefers-reduced-motion:reduce){*,::before{animation:none!important;transition:none!important}}
 #msg{min-height:1.5em;text-align:center}
 .lesson{display:block;width:100%;text-align:left;margin:6px 0}
@@ -129,31 +152,43 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 // merge one level deep so saves from older versions pick up new fields
 const load = d => { const f = fresh(), s = Object.assign(f, d || {}); s.zm = Object.assign(fresh().zm, d?.zm); s.ch = Object.assign(fresh().ch, d?.ch); return s; };
 let S = load(store.get('amp_state'));
-let CFG = store.get('amp_cfg') || { chess: '', syncKey: '', sbUrl: '', sbKey: '', sound: true, haptic: true };
+let CFG = Object.assign({ chess: '', syncKey: '', sound: true, haptic: true }, store.get('amp_cfg'));
 let pushT;
 function save(activity = true) {
   if (activity) S.days[today()] = 1;
   S.updated = Date.now(); store.set('amp_state', S);
   clearTimeout(pushT); pushT = setTimeout(push, 1500);
 }
-const sbOn = () => CFG.sbUrl && CFG.sbKey && CFG.syncKey;
-const sbH = () => ({ apikey: CFG.sbKey, Authorization: 'Bearer ' + CFG.sbKey, 'x-sync-key': CFG.syncKey });
+// ---------- cross-device sync (Google Apps Script web app, see sync/Code.gs) ----------
+// Every device that opens this page shares one save under SYNC_KEY, so there is nothing to set up.
+// shortcut: anyone with the page's code can read/overwrite that save; set a private key in Settings if that matters.
+const SYNC_URL = 'https://script.google.com/macros/s/AKfycbxSlp_87e6wUknfUc-Dp7ugyrkzSwskOtUzEObwQAr_YfZ2oViYMnc2sYMlvTs3jBY/exec';
+const SYNC_KEY = 'am-942JZVtP7OpoGyUoICvLYdKz';
+const syncKey = () => CFG.syncKey || (location.hostname === 'localhost' ? 'am-localtest-key' : SYNC_KEY); // local testing never touches the real save
+let synced = false, syncState = 'connecting';
+const showSync = () => document.querySelectorAll('.sb').forEach(e => { e.outerHTML = syncBadge(); });
+const syncBadge = () => '<span class="sb">' + ({ synced: '☁ synced', connecting: '☁ connecting…', offline: '<span class="warn">☁ offline, saved on this device</span>' })[syncState] + '</span>';
+const busy = () => $('#bd') || $('#zi') || $('#wi'); // mid-activity: don't redraw under the user
 async function pull() {
-  if (!sbOn()) return;
   try {
-    const r = await fetch(`${CFG.sbUrl}/rest/v1/progress?select=data&sync_key=eq.${encodeURIComponent(CFG.syncKey)}`, { headers: sbH() });
-    const [row] = await r.json();
-    if (row && row.data.updated > S.updated) { S = load(row.data); store.set('amp_state', S); render(); }
-  } catch (e) { console.warn('pull failed', e); }
+    const d = await j(`${SYNC_URL}?k=${encodeURIComponent(syncKey())}`);
+    if (d && d.updated > S.updated) {
+      S = load(d); store.set('amp_state', S);
+      if (S.user && S.user !== CFG.chess) { CFG.chess = S.user; store.set('amp_cfg', CFG); }
+      if (!busy()) render();
+    }
+    synced = true; syncState = 'synced'; showSync();
+    if (S.updated > (d?.updated || 0)) push(); // this device has newer progress
+  } catch (e) { syncState = 'offline'; showSync(); console.warn('pull failed', e); }
 }
 async function push() {
-  if (!sbOn()) return;
+  if (!synced) return pull(); // never upload before we've seen the cloud copy, or a fresh device could wipe it
   try {
-    await fetch(`${CFG.sbUrl}/rest/v1/progress`, { method: 'POST',
-      headers: { ...sbH(), 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' },
-      body: JSON.stringify({ sync_key: CFG.syncKey, data: S, updated_at: new Date().toISOString() }) });
-  } catch (e) { console.warn('push failed', e); }
+    const r = await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ k: syncKey(), data: S }) }).then(r => r.json());
+    if (r.newer) pull(); syncState = 'synced'; showSync();
+  } catch (e) { syncState = 'offline'; showSync(); console.warn('push failed', e); }
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
 
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
@@ -857,31 +892,54 @@ function plan() {
   }
   return p;
 }
+const ring = (v, max, label, sub, color) => { const C = 2 * Math.PI * 52, f = Math.min(1, v / max);
+  return `<div class="ring"><div class="rw"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="rt"/>
+    <circle cx="60" cy="60" r="52" class="rv" style="stroke:${color};stroke-dasharray:${C};stroke-dashoffset:${C * (1 - f)};--c:${C}"/></svg>
+    <div class="rl"><b data-count="${v}">0</b><span>/ ${max}</span></div></div><div><b>${label}</b><br><span class="mut">${sub}</span></div></div>`; };
+const iconOf = t => /Zetamac/.test(t) ? '⚡' : /Lesson/.test(t) ? '📚' : /drill/.test(t) ? '🧩' : /username|Sync/.test(t) ? '🔗' : '♟';
 function home() {
-  const e = elo(), zb = zBest(), done = S.ch.hits.length >= 3 && S.zm.hits.length >= 3, items = plan();
-  $('#home').innerHTML = `<div class="card"><h2>${done ? '🏁 Curriculum complete' : 'Progress to mastery'}</h2>
-      <div>Chess.com: <b>${e || '–'}</b> / 1500 <span class="mut">(${S.ch.hits.length}/3 days)</span></div><div class="bar"><i style="width:${Math.min(100, e / 15)}%"></i></div>
-      <div style="margin-top:8px">Zetamac: <b>${zb}</b> / 120 <span class="mut">(${S.zm.hits.length}/3 days)</span></div><div class="bar"><i style="width:${Math.min(100, zb / 1.2)}%"></i></div>
-      <p>🔥 ${streak()}-day streak${sbOn() ? ' · ☁ synced' : ' · <span class="mut">local only</span>'}</p></div>
-    <div class="card plan"><h2>Today</h2>${items.map(([t, , d], i) => `<button data-i="${i}" class="${d ? 'done' : ''}">${d ? '✓' : '○'} ${esc(t)}</button>`).join('')}</div>`;
+  const e = elo(), zb = zBest(), done = S.ch.hits.length >= 3 && S.zm.hits.length >= 3, items = plan(), nd = due().length;
+  const hr = new Date().getHours(), hi = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const week = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return [d.toLocaleDateString('en-CA'), 'SMTWTFS'[d.getDay()]]; });
+  const nDone = items.filter(x => x[2]).length;
+  const tiles = [['⚡', '120s test', 'Zetamac, standard', () => go('zm', zDiag), '#2d6cdf'], ['🎯', 'Weakness sprint', 'your slowest problems', () => go('zm', zSprint), '#c9483f'],
+    ['🧩', 'Real-game scan', 'theme hidden', () => go('ch', realScan), '#2f9e5f'], ['♟', 'Random position', nd ? 'clear drills first' : 'vs the coach', () => go('ch', coachRandom), '#7f52c9', nd]];
+  $('#home').innerHTML = `<div class="card hero">
+      <div class="streak"><div class="flame">${streak() ? '🔥' : '🌱'}</div><div><b class="big" data-count="${streak()}">0</b> <span>day streak</span>
+        <div class="wk">${week.map(([d, l]) => `<i class="${S.days[d] ? 'on' : ''}" title="${d}">${l}</i>`).join('')}</div>
+        <div class="mut" style="margin-top:6px">${hi} · ${syncBadge()}</div></div></div>
+      ${ring(e, 1500, done ? '🏁 Chess done' : 'Chess.com', `${S.ch.hits.length}/3 days at 1500`, '#81b64c')}
+      ${ring(zb, 120, done ? '🏁 Zetamac done' : 'Zetamac best', `${S.zm.hits.length}/3 days at 120`, '#4f8cff')}</div>
+    <div class="card plan"><div class="row" style="justify-content:space-between"><h2>Today</h2><span class="chip">${nDone}/${items.length} done</span></div>
+      <div class="bar"><i style="width:${nDone / items.length * 100}%;background:var(--ok)"></i></div>
+      ${items.map(([t, , d], i) => `<button data-i="${i}" class="${d ? 'done' : ''}"><span class="ic">${d ? '✓' : iconOf(t)}</span><span>${esc(t)}</span></button>`).join('')}</div>
+    <div class="card"><h2>Quick start</h2><div class="tiles">${tiles.map(([ic, t, sub, , c, off], i) =>
+      `<button class="tile" data-t="${i}" style="--t:${c}" ${off ? 'disabled' : ''}><span class="e">${ic}</span><b>${t}</b><br><span class="mut">${sub}</span></button>`).join('')}</div>
+      <h3>What I've noticed</h3><ul>${insights().slice(0, 3).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
   $('#home').querySelectorAll('[data-i]').forEach(b => b.onclick = () => items[+b.dataset.i][1]());
+  $('#home').querySelectorAll('[data-t]').forEach(b => b.onclick = () => tiles[+b.dataset.t][3]());
+  countUp($('#home'));
 }
 
 // ---------- settings ----------
 function settings() {
   $('#set').innerHTML = `<div class="card"><h2>Settings</h2>
     <label for="cu">Chess.com username</label><input id="cu" value="${esc(CFG.chess)}" autocomplete="off">
-    <h3>Cross-device sync (optional, Supabase)</h3><p class="mut">Use the same sync key on every device. Treat it like a password.</p>
-    <label for="sk">Sync key</label><input id="sk" value="${esc(CFG.syncKey)}" autocomplete="off">
-    <label for="su">Supabase URL</label><input id="su" value="${esc(CFG.sbUrl)}" placeholder="https://xxxx.supabase.co" autocomplete="off">
-    <label for="sa">Supabase anon key</label><input id="sa" value="${esc(CFG.sbKey)}" autocomplete="off">
+    <h3>Sync</h3><p class="mut">${syncBadge()}. Progress saves to the cloud automatically and loads on any device that opens this site.
+    Leave the key blank to use the site's shared save; enter your own key (the same on every device) to keep a private one.</p>
+    <label for="sk">Private sync key (optional)</label><input id="sk" value="${esc(CFG.syncKey)}" placeholder="blank = this site's save" autocomplete="off">
     <h3>Feel</h3><label><input type="checkbox" id="so" style="width:auto" ${CFG.sound !== false ? 'checked' : ''}> Sounds</label>
     <label><input type="checkbox" id="ha" style="width:auto" ${CFG.haptic !== false ? 'checked' : ''}> Vibration (Android phones)</label>
     <p class="row"><button class="pri" id="ss">Save</button><button id="sg">Generate sync key</button></p><p id="sm" class="mut"></p></div>`;
   $('#sg').onclick = () => { $('#sk').value = crypto.randomUUID(); };
   $('#ss').onclick = async () => {
-    CFG = { chess: $('#cu').value.trim(), syncKey: $('#sk').value.trim(), sbUrl: $('#su').value.trim().replace(/\/$/, ''), sbKey: $('#sa').value.trim(), sound: $('#so').checked, haptic: $('#ha').checked };
-    store.set('amp_cfg', CFG); $('#sm').textContent = 'Saved.'; await pull(); push();
+    const k = $('#sk').value.trim();
+    if (k && !/^[\w-]{8,64}$/.test(k)) { $('#sm').textContent = 'Sync key: 8–64 letters, digits, - or _.'; return; }
+    const keyChanged = k !== CFG.syncKey;
+    CFG = { chess: $('#cu').value.trim(), syncKey: k, sound: $('#so').checked, haptic: $('#ha').checked };
+    store.set('amp_cfg', CFG); S.user = CFG.chess;
+    if (keyChanged) { synced = false; S.updated = 1; store.set('amp_state', S); } // any cloud copy under the new key wins; if none, this one is uploaded
+    else save(false); $('#sm').textContent = 'Saved.'; await pull(); settings();
   };
 }
 
@@ -912,6 +970,7 @@ if (location.hash === '#test') {
   console.log('self-check done');
 }
 
+if (CFG.chess && !S.user) S.user = CFG.chess; // older saves kept the username only on this device
 go('home'); pull();
 </script>
 </body>

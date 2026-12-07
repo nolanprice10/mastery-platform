@@ -10,19 +10,14 @@ A single static file, `index.html`, with no build step. Everything runs in the b
 To update the app, edit the embed and paste the new `index.html` over the old code.
 It still loads chess.js (cdn.jsdelivr.net) and Stockfish (cdnjs.cloudflare.com), and calls api.chess.com and lichess.org, so a network that blocks any of those breaks that part.
 
-## Cross-device sync (optional, Supabase free tier)
-Run this in the Supabase SQL editor:
+## Cross-device sync (automatic)
+Progress syncs through a Google Apps Script web app (`sync/Code.gs`, project "Adaptive Mastery Sync" in the owner's Google account, deployed as: Execute as me, Anyone). It runs on google.com, so it works wherever Google Sites does, and it needs no sign-in or setup.
+- Every device that opens the site loads and saves the same record (`SYNC_KEY` in `index.html`). The newest save wins, and the server keeps the previous save as a backup.
+- A device never uploads before it has read the cloud copy, so opening the site on a new device can't wipe your progress.
+- Anyone who can see the page's code could read or overwrite that shared record. For a private record, enter your own sync key in Settings, the same key on every device.
+- Running from `localhost` uses a separate test key.
 
-```sql
-create table progress (sync_key text primary key, data jsonb not null, updated_at timestamptz default now());
-alter table progress enable row level security;
--- each request can only read and write the row whose key matches its x-sync-key header
-create policy own_row on progress for all to anon
-  using (sync_key = current_setting('request.headers', true)::json->>'x-sync-key')
-  with check (sync_key = current_setting('request.headers', true)::json->>'x-sync-key');
-```
-
-In the app's Settings, enter the project URL, the anon key and a sync key. Generate the sync key once, then enter the same one on your phone. The newest save wins. Without Supabase, progress stays in that browser's localStorage.
+To change the backend: edit the script in Apps Script, then Deploy → Manage deployments → edit → New version (the URL stays the same).
 
 ## What enforces "unforgiving"
 - **Coach:** any move that loses more than 1.0 pawn (0.5 once you reach 1400) stops the game. The engine plays out the refutation, and you can't continue until you find a move that holds. Every halted position goes into the drill queue.
